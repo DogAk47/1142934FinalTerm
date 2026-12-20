@@ -1,0 +1,10 @@
+.build/
+.venv/
+__pycache__/
+.serena/
+node_modules/
+*.zip
+/tools/
+/*.mp3
+.DS_Store
+Thumbs.db

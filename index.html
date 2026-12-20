@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>1142934FinalTerm</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="archive.css">
+  <link rel="stylesheet" href="compat.css">
+</head>
+<body>
+<main id="qi-journey" class="in-cinema initializing" data-mode="home" lang="zh-Hant" aria-label="1142934FinalTerm｜一氣之間 · 九路圍棋">
+  <div class="graphics-hold" role="status" hidden>
+    <strong>正在恢復 3D 畫面</strong><span>棋局已保留，請稍候</span>
+  </div>
+  <div class="screen" aria-label="棋盤與雙鯉">
+    <canvas class="sky" aria-hidden="true"></canvas>
+    <div class="climate" aria-hidden="true"></div>
+    <canvas class="nightair" aria-hidden="true"></canvas>
+    <div class="moon" aria-hidden="true"></div><div class="sun" aria-hidden="true"></div>
+    <canvas class="mountain-mist" width="900" height="540" aria-hidden="true"></canvas>
+    <canvas class="waterlight" aria-hidden="true"></canvas>
+    <canvas class="world" aria-label="九路棋盤" role="img"></canvas>
+    <canvas class="glimmer" aria-hidden="true"></canvas>
+    <div class="loupe" hidden aria-hidden="true"><canvas width="224" height="224"></canvas><span></span></div>
+    <canvas class="sight-veil" width="416" height="416" aria-hidden="true"></canvas>
+    <div class="prelude" role="status">
+      <svg class="warm-seal" viewBox="0 0 240 240" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="warm-ink" x1="0" y1="1" x2=".85" y2="0">
+            <stop stop-color="#306661"/><stop offset=".55" stop-color="#061b26"/><stop offset="1" stop-color="#142f32"/>
+          </linearGradient>
+          <linearGradient id="warm-jade" x1="0" y1=".6" x2=".9" y2=".2">
+            <stop stop-color="#4c9795"/><stop offset=".55" stop-color="#d5ebe1"/><stop offset="1" stop-color="#ffefd0"/>
+          </linearGradient>
+          <pattern id="warm-scales" width="11" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-34)">
+            <path d="M0 0Q5.5 10 11 0M-5.5 6Q0 16 5.5 6Q11 16 16.5 6" stroke="#eecb84" stroke-width=".8"/>
+          </pattern>
+          <g id="warm-koi" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M68 126C54 148 41 134 42 170Q48 156 62 156Q71 154 70 134C72 150 78 163 94 167C78 151 90 137 68 126Z" fill="currentColor" fill-opacity=".24"/>
+            <path d="M69 131Q61 155 50 157M71 132Q80 139 82 155M103 65C92 35 128 50 136 60M100 83Q90 101 125 101Q111 98 116 81" fill="currentColor" fill-opacity=".18"/>
+            <path d="M67 135C65 90 77 54 122 53C140 52 166 65 168 77C169 87 143 89 125 86C92 80 82 88 71 135Z" fill="inherit"/>
+            <path d="M70 121Q72 68 114 55Q140 52 137 84C95 78 84 80 70 121Z" fill="url(#warm-scales)" stroke="none" opacity=".77"/>
+            <path d="M71 109Q85 62 121 66Q87 49 71 109Z" fill="currentColor" fill-opacity=".28"/>
+            <path d="M133 59Q127 74 141 85M160 84Q168 87 176 85M164 74Q177 77 181 86"/>
+            <circle cx="153" cy="71" r="2.3" fill="#07191f" stroke="#ffdf99"/>
+            <path d="M80 76Q68 68 57 98Q67 90 74 90" fill="currentColor" fill-opacity=".38"/>
+          </g>
+        </defs>
+        <circle cx="120" cy="120" r="106" stroke="#ffdc9e" opacity=".24"/>
+        <circle cx="120" cy="120" r="98" stroke="#ffdc9e" stroke-dasharray="1 8.62" stroke-width="2" opacity=".54"/>
+        <circle cx="120" cy="120" r="88" stroke="#b1fff2" opacity=".23"/>
+        <path d="M17 120H7M223 120H233M120 17V7M120 223V233" stroke="#e6c782"/>
+        <g class="warm-pair">
+          <use href="#warm-koi" fill="url(#warm-ink)" stroke="#ebbf76" color="#e8b666"/>
+          <g transform="rotate(180 120 120)">
+            <use href="#warm-koi" fill="url(#warm-jade)" stroke="#f4dfb3" color="#adf6f3"/>
+            <path d="M142 60Q151 62 151 67Q147 74 142 70L138 67Z M118 56Q129 56 126 64L117 66L112 60Z" fill="#c74527"/>
+          </g>
+          <circle cx="105" cy="120" r="8" fill="#061722" stroke="#eac77e"/>
+          <circle cx="135" cy="120" r="8" fill="#fff1cc" stroke="#fbda9e"/>
+        </g>
+      </svg>
+      <span>一氣之間</span>
+      <i class="warm-track" aria-hidden="true"></i>
+      <small>準備棋具</small>
+    </div>
+    <div class="mark"><i data-icon="crest"></i><span>1142934FinalTerm</span></div>
+    <nav class="main-menu" aria-label="主選單" data-show="home">
+      <h1 class="sr-only">一氣之間</h1>
+      <div class="menu-heading">臺灣九路圍棋</div>
+      <button class="continue-game" hidden>
+        <canvas width="144" height="144" aria-hidden="true"></canvas>
+        <span><b>繼續對局</b><small></small></span>
+      </button>
+      <button class="versus"><i data-icon="single"></i>人機對弈</button>
+      <button class="start"><i data-icon="pair"></i>雙人對弈</button>
+      <button class="study-start"><i data-icon="leaf"></i>棋道入門</button>
+      <button class="demo" title="一鍵展示全局，約 40 秒"><i data-icon="film"></i>一鍵展示<small>40 秒</small></button>
+      <div class="menu-foot">
+        <button class="open-archive"><i data-icon="record"></i>藏棋閣</button><em></em>
+        <button class="open-gear"><i data-icon="stones"></i>棋具</button><em></em>
+        <button class="open-rules"><i data-icon="book"></i>棋規</button>
+      </div>
+    </nav>
+    <div class="match" data-show="setup" hidden>
+      <div class="match-panel">
+        <h2>人機對弈</h2>
+        <div class="sides" role="group" aria-label="選擇你執的棋色">
+          <button type="button" data-human="B" aria-pressed="true"><canvas width="160" height="140" aria-hidden="true"></canvas><span>我執黑<small>先手</small></span></button>
+          <button type="button" data-human="W" aria-pressed="false"><canvas width="160" height="140" aria-hidden="true"></canvas><span>我執白<small>後手</small></span></button>
+        </div>
+        <div class="rank-label">電腦棋力</div>
+        <div class="levels" role="group" aria-label="電腦棋力">
+          <button type="button" data-level="easy" aria-pressed="false">入門</button>
+          <button type="button" data-level="normal" aria-pressed="false">標準</button>
+          <button type="button" data-level="hard" aria-pressed="true">進階</button>
+        </div>
+        <div class="level-note" aria-live="polite"></div>
+        <div class="match-note" aria-live="polite"></div>
+        <div class="match-actions"><button class="return-home">返回</button><button class="ai-start primary">開始對局</button></div>
+      </div>
+    </div>
+    <div class="game-title" data-show="play count review result" hidden>一氣之間<span>九路</span></div>
+    <div class="chapter" data-show="demo" hidden aria-hidden="true"><span></span><b></b></div>
+    <div class="views" role="group" aria-label="棋盤視角與觀氣" data-show="play count review study demo" hidden>
+      <button type="button" data-view="slant" data-show="play count review" aria-pressed="true">斜視</button>
+      <button type="button" data-view="above" data-show="play count review" aria-pressed="false">俯視</button>
+      <button type="button" class="focus-qi" aria-pressed="false"><i data-icon="eye"></i>觀氣</button>
+      <button type="button" class="reset-view" data-show="play count review" title="重置視角" aria-label="重置視角" hidden><i data-icon="reset"></i></button>
+      <button type="button" class="immerse" data-show="play review" title="沉浸模式" aria-label="沉浸模式" aria-pressed="false" hidden><i data-icon="hide"></i></button>
+      <button type="button" class="study-again" data-show="study" hidden>重播</button>
+      <button type="button" class="study-exit" data-show="study" hidden>主選單</button>
+    </div>
+    <div class="tally" data-show="count" hidden>
+      <strong>黑滿 43 子勝</strong><span class="tally-b"></span><span class="tally-w"></span>
+      <span class="tally-shared" hidden></span>
+    </div>
+    <section class="verdict" data-show="result" aria-labelledby="result-title" hidden>
+      <div class="ink-page">
+        <canvas class="ink-board" role="img" aria-label="本局棋形"></canvas>
+        <canvas class="ink-areas" aria-hidden="true"></canvas>
+        <div class="ink-space" aria-hidden="true"></div>
+        <div class="ink-sheet">
+          <div class="ink-caption">臺灣九路　·　對局紀錄</div>
+          <div class="win-line"><h2 id="result-title" aria-live="polite">一氣之間</h2><div class="seal">終局</div></div>
+          <div class="result-count">
+            <p class="b-score">黑棋</p><p class="w-score">白棋</p>
+          </div>
+          <p class="score-rule">臺灣九路　·　數子法</p>
+          <p class="record-stats">1142934FinalTerm</p>
+          <div class="highlights" aria-label="點選手數回看棋譜"></div>
+          <div class="export-row">
+            <button class="save-sgf" title="下載 SGF 棋譜"><i data-icon="record"></i>棋譜 <small>SGF</small></button>
+            <button class="save-art" title="下載水墨紀念圖"><i data-icon="picture"></i>紀念圖 <small>PNG</small></button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <button class="show-ui" data-icon="eye" title="離開沉浸模式" aria-label="離開沉浸模式" hidden></button>
+  </div>
+  <div class="ledger" aria-label="雙方提子數" data-show="play demo review" hidden>
+    <div class="catch pine">
+      <i class="pearl black"></i><span class="player-name">黑棋</span><span class="fish-count">提 0 子</span>
+      <svg class="inlay" viewBox="0 0 92 56" aria-hidden="true" fill="none" stroke="currentColor">
+        <defs>
+          <g id="needles" stroke-width="1" stroke-linecap="round">
+            <path d="M0 0Q-7-6-17-4Q-10-11-5-9Q-3-13 4-11Q7-9 11-9L17-4Q8-5 0 0Z" fill="currentColor" fill-opacity=".17"/>
+            <path d="M0 0L-13-5M-2-2L-10-7M-2-3L-6-8M0-2L-2-10M1-2L2-12M2-2L6-9M3-2L10-7M6-3L14-5"/>
+          </g>
+        </defs>
+        <circle cx="27" cy="20" r="12" stroke-width=".8" opacity=".7"/>
+        <path d="M14 17A13 13 0 0 1 36 10M3 29H25Q36 29 31 25Q29 24 27 26M7 32H35M11 36H23" opacity=".68"/>
+        <path d="M95 56Q85 54 81 44L75 33Q68 28 59 31L48 29L60 28Q73 26 77 31L84 38L88 43L94 45Z" fill="currentColor" fill-opacity=".39"/>
+        <path d="M91 51Q82 45 79 37L72 31M81 39Q78 43 62 41L51 44M69 42L64 37M60 29Q52 24 46 25L38 24M53 25L58 19M76 31Q77 24 69 21L62 15M80 35L77 25L82 20" stroke-width="1.55"/>
+        <use href="#needles" transform="translate(40 24) rotate(-15) scale(.79)"/>
+        <use href="#needles" transform="translate(61 17) rotate(-8)"/>
+        <use href="#needles" transform="translate(81 22) rotate(10) scale(.84)"/>
+        <use href="#needles" transform="translate(61 40) rotate(3) scale(.83)"/>
+        <use href="#needles" transform="translate(47 44) rotate(-15) scale(.63)"/>
+      </svg>
+    </div>
+    <div class="catch lotus">
+      <i class="pearl"></i><span class="player-name">白棋</span><span class="fish-count">提 0 子</span>
+      <svg class="inlay" viewBox="0 0 92 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round">
+        <path d="M7 40H30M13 45H49M38 49H69M58 52H85M81 34H94M4 49H22" opacity=".65"/>
+        <path d="M19 39Q32 34 26 23Q21 26 18 19Q17 13 19 10Q28 14 26 23M19 11L26 22M30 29L33 23M32 25L36 25"/>
+        <path d="M56 43Q29 42 27 29Q43 26 56 43Q66 27 85 29Q79 42 56 43Z" fill="currentColor" fill-opacity=".08"/>
+        <path d="M56 42Q34 39 36 15Q53 21 56 42Q58 23 75 15Q75 38 56 42Z" fill="currentColor" fill-opacity=".13"/>
+        <path d="M56 41Q39 26 56 5Q72 26 56 41Z" fill="currentColor" fill-opacity=".18"/>
+        <path d="M56 39Q48 22 56 9M55 40L40 21M57 40L71 21M54 41L32 31M58 41L80 31M45 18L46 11L50 14M62 14L66 11L67 18M56 43L58 48" stroke-width=".75"/>
+        <path d="M79 10L80 7L81 10L84 11L81 12L80 15L79 12L76 11Z" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+  </div>
+  <dialog class="archive" aria-labelledby="archive-title">
+    <header>
+      <button class="archive-back" aria-label="返回棋譜列表"><i data-icon="back"></i></button>
+      <h2 id="archive-title">藏棋閣</h2><span class="archive-chop">九路</span>
+      <span class="archive-total"></span>
+      <button class="archive-close" aria-label="關閉藏棋閣" autofocus><i data-icon="close"></i></button>
+    </header>
+    <section class="archive-empty">
+      <canvas width="680" height="330" aria-hidden="true"></canvas>
+      <h3>尚未收藏棋譜</h3>
+      <p>完成人機或雙人對弈後，棋譜會自動收藏在這裡。</p>
+      <button class="archive-leave">返回主選單</button>
+    </section>
+    <div class="archive-books">
+      <nav aria-label="歷次對局" class="scroll-list"></nav>
+      <section class="scroll-page" aria-label="棋譜內容">
+        <div class="scroll-paper"><canvas class="scroll-preview" width="960" height="700"></canvas></div>
+        <div class="scroll-caption" aria-live="polite">
+          <h3></h3><p class="scroll-score"></p><p class="scroll-info"></p>
+        </div>
+        <div class="archive-actions">
+          <button class="archive-review"><i data-icon="record"></i>復盤</button>
+          <button class="archive-film"><i data-icon="film"></i>重播終局</button>
+          <button class="archive-png"><i data-icon="picture"></i>紀念圖 <small>PNG</small></button>
+          <button class="archive-sgf"><i data-icon="book"></i>棋譜 <small>SGF</small></button>
+        </div>
+      </section>
+    </div>
+    <footer class="archive-note"></footer>
+  </dialog>
+  <dialog class="settings" aria-labelledby="sheet-title" hidden>
+    <div class="paper">
+      <div class="sheet-heading">
+        <button class="sheet-back" aria-label="回到暫停選單" hidden><i data-icon="back"></i></button>
+        <h2 id="sheet-title">遊戲設定</h2>
+        <button class="close" aria-label="關閉"><i data-icon="close"></i></button>
+      </div>
+      <section class="break-panel" hidden>
+        <p class="pause-state"></p>
+        <button class="continue-play primary"><i data-icon="play"></i>繼續對局</button>
+        <button class="pause-settings"><i data-icon="settings"></i>棋具與設定</button>
+        <button class="restart"><i data-icon="reset"></i>重新開局</button>
+        <button class="save-home"><i data-icon="home"></i>保存並返回主選單</button>
+      </section>
+      <section class="confirm-reset" hidden>
+        <p></p>
+        <div class="row"><button class="keep">取消</button><button class="choose-black" hidden>黑先下</button><button class="discard primary">確認開局</button></div>
+      </section>
+      <div class="options">
+        <div class="categories" role="group" aria-label="設定類別">
+          <button data-tab="stone">棋具</button><button data-tab="sound">音效</button>
+          <button data-tab="display">畫面</button><button data-tab="rules">棋規</button>
+        </div>
+        <section data-page="stone">
+          <h3>棋子紋樣</h3>
+          <div class="finishes" role="group" aria-label="選擇棋子">
+            <button data-finish="koi" aria-pressed="true"><canvas width="260" height="134" aria-hidden="true"></canvas>雙鯉蒔繪</button>
+            <button data-finish="flora" aria-pressed="false"><canvas width="260" height="134" aria-hidden="true"></canvas>松月風荷</button>
+            <button data-finish="cloud" aria-pressed="false"><canvas width="260" height="134" aria-hidden="true"></canvas>雲紋雙玉</button>
+          </div>
+          <div class="row"><button class="respond switch" aria-pressed="true">隨氣顯紋</button><button class="detail-view" data-view="detail" data-show="play review" hidden>特寫棋子</button></div>
+          <p>開啟後，觀氣時棋子的紋樣會隨剩餘的氣變化。關閉可常駐完整紋樣。</p>
+        </section>
+        <section data-page="sound" hidden>
+          <p class="audio-status" hidden>此瀏覽器無法使用音訊，遊戲會以靜音繼續。</p>
+          <div class="row"><h3>音量</h3><button class="switch master-sound" aria-pressed="true">遊戲聲音</button></div>
+          <label>配樂<input type="range" data-volume="music" min="0" max="100"><output></output></label>
+          <label>音效<input type="range" data-volume="effects" min="0" max="100"><output></output></label>
+          <label>環境聲<input type="range" data-volume="ambient" min="0" max="100"><output></output></label>
+          <div class="track-picker" role="group" aria-label="對弈配樂" hidden>
+            <h3>對弈配樂<small class="tempo" hidden></small></h3>
+            <div class="row">
+              <button data-bgm="rain" aria-pressed="true">雨落棋亭</button>
+              <button data-bgm="spring" aria-pressed="false">松間聽泉</button>
+              <button data-bgm="original" aria-pressed="false">原版</button>
+            </div>
+          </div>
+        </section>
+        <section data-page="display" hidden>
+          <h3>畫質</h3>
+          <div class="quality row" role="group" aria-label="畫質">
+            <button data-quality="low">低</button><button data-quality="medium">中</button><button data-quality="high">高</button><button data-quality="auto">自動</button>
+          </div>
+          <p class="quality-note"></p>
+          <div class="row"><button class="switch motion-toggle">動態效果</button><button class="fullscreen"><i data-icon="expand"></i><span>全螢幕</span></button></div>
+          <p class="motion-note"></p>
+          <div class="row render-mode">
+            <span class="webgl-note">目前使用 3D 畫面</span>
+            <button class="use-canvas" type="button">本次改用 2D</button>
+            <span class="canvas-note">目前使用 2D 畫面，重新開啟遊戲可再嘗試 3D。</span>
+          </div>
+        </section>
+        <section data-page="rules" hidden>
+          <h3>臺灣九路 · 分先數子</h3>
+          <p>採中華民國圍棋協會行棋規則，勝負依臺南市長盃九路組。全盤 81 點，黑棋滿 43 子勝，未滿則白棋勝。先手補償已包含在門檻內。</p>
+          <h3>落子與禁著</h3>
+          <p>空盤黑先，雙方輪流在空交叉點落子，落子後不能移動或悔棋。先提掉對方無氣的棋，再檢查己方是否有氣。禁止自殺、立即回提劫及其他全局同形。點紅圈只查看原因，沒有送出著手。</p>
+          <h3>觀氣與提子</h3>
+          <p>上下左右相連的同色棋共用氣。按「觀氣」再點棋子，黑棋的氣長松，白棋的氣開蓮。橙圈標出最後一氣，氣盡時提子。兩個獨立真眼能讓棋串存活。</p>
+          <h3>虛手、認輸與死活</h3>
+          <p>虛手即停一手。對方可繼續下，或也虛手進入數子。任一方認輸，由對方中盤勝。紅叉是死子建議，可點棋串修改。雙人對弈由雙方依序確認。若與對手或電腦判定不同，選「爭議續弈」，由主張死棋的一方先下，實戰解決。</p>
+          <h3>計算勝負</h3>
+          <p>移除雙方同意的死子後，計算各自的活子與圍住的空點。雙方共享的空點以菱形標示，每點各得半子。提子不另加分。雙方確認終局後只可回看棋譜。</p>
+          <h3>操作方式</h3>
+          <p>拖曳旋轉，滾輪或雙指縮放，按重置視角回到斜視。手機可輕點落子，或按住後滑動瞄準，放開落子。移出棋盤再放開可取消。按 Esc 暫停或退出沉浸模式。</p>
+          <p>實戰結束後，可從主選單「藏棋閣」復盤、重播終局、下載棋譜與紀念圖。</p>
+          <p class="rule-links"><a href="https://www.weiqi.org.tw/Weiqi/Bulletin/BulletinDetail?pmBType=5" target="_blank" rel="noopener noreferrer">協會棋規 ↗</a>　<a href="https://tngo.webnode.tw/" target="_blank" rel="noopener noreferrer">臺南市長盃規程 ↗</a></p>
+        </section>
+      </div>
+    </div>
+  </dialog>
+  <div class="notice" role="status" hidden></div>
+  <button class="enable-audio" hidden>點一下開啟聲音</button>
+  <div class="transport" aria-label="開場與對局">
+    <div class="qi-progress" aria-hidden="true"><div></div></div>
+
+    <div class="movie" data-show="opening ending" hidden>
+      <div class="scene"></div>
+      <button type="button" class="play">暫停</button><button type="button" class="skip">跳過開場</button>
+    </div>
+    <div class="turn" data-show="play demo count review study" aria-live="polite" hidden>
+      <i class="pearl black"></i><div><div class="title"></div><div class="detail"></div></div>
+    </div>
+    <div class="actions" data-show="play" hidden>
+      <button type="button" class="resign"><i data-icon="flag"></i>認輸</button><button type="button" class="pass" title="停一手，雙方連續虛手後數子"><i data-icon="pass"></i>虛手</button>
+    </div>
+    <div class="actions" data-show="demo" hidden>
+      <button type="button" class="demo-stop">暫停</button><button type="button" class="jump primary">直達終局</button>
+    </div>
+    <div class="actions" data-show="count" hidden>
+      <button type="button" class="suggest"><i data-icon="reset"></i>還原建議</button>
+      <button type="button" class="resume"><i data-icon="pair"></i>爭議續弈</button><button type="button" class="confirm primary"><i data-icon="count"></i><span>確認終局</span></button>
+    </div>
+    <div class="study-tabs" role="group" data-show="study" aria-label="死活示範" hidden>
+      <button type="button" data-study="danger">叫吃</button>
+      <button type="button" data-study="pine">雙松</button>
+      <button type="button" data-study="lotus">雙蓮</button>
+      <button type="button" data-study="count">判死</button>
+    </div>
+    <div class="actions review-bar" data-show="review" hidden>
+      <button type="button" class="prev" aria-label="上一手"><i data-icon="previous"></i></button>
+      <input type="range" min="0" max="34" value="34" class="scrub" aria-label="棋譜手數">
+      <button type="button" class="next" aria-label="下一手"><i data-icon="next"></i></button>
+      <button type="button" class="back"><i data-icon="back"></i>返回結果</button>
+    </div>
+    <div class="outro" data-show="result" hidden>
+      <div class="out-note"></div>
+      <button type="button" class="review"><i data-icon="record"></i>回看棋譜</button><button type="button" class="replay"><i data-icon="film"></i>重播終局</button>
+      <button type="button" class="rematch primary"><i data-icon="reset"></i><span>再來一局</span></button>
+      <button type="button" class="again"><i data-icon="home"></i>主選單</button>
+    </div>
+    <div class="tools">
+      <button class="voice" aria-label="關閉配樂與音效" aria-pressed="true"><i data-icon="sound"></i><span class="sr-only">有聲</span></button>
+      <button class="fullscreen" data-show="home setup" aria-label="全螢幕" title="全螢幕"><i data-icon="expand"></i><span class="sr-only">全螢幕</span></button>
+      <button class="gear" data-show="home play count review" aria-label="遊戲設定" title="遊戲設定"><i data-icon="settings"></i></button>
+      <button class="pause-open" data-show="play count" aria-label="暫停" title="暫停 (Esc)" hidden><i data-icon="pause"></i></button>
+    </div>
+  </div>
+</main>
+<noscript>《一氣之間》需要 JavaScript 才能判斷落子與提子。請啟用 JavaScript 後重新開啟。</noscript>
+<script src="js/runtime.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="js/go.js"></script>
+<script src="js/life.js"></script>
+<script src="js/record.js"></script>
+<script src="js/painting.js"></script>
+<script src="js/cinema.js"></script>
+<script src="js/minerals.js"></script>
+<script src="js/result.js"></script>
+<script src="js/breath.js"></script>
+<script src="js/landing.js"></script>
+<script src="js/weather.js"></script>
+<script src="js/showcase.js"></script>
+<script src="js/life-art.js"></script>
+<script src="js/opponent.js"></script>
+<script src="js/flight.js"></script>
+<script src="js/spring-mp3.js"></script>
+<script src="js/instruments.js"></script>
+<script src="js/rain-audio.js"></script>
+<script src="js/score.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/archive.js"></script>
+<script src="js/interaction.js"></script>
+<script src="js/preparation.js"></script>
+<script src="js/rendering.js"></script>
+<script src="js/basic.js"></script>
+<script src="js/game.js" defer></script>
+</body>
+</html>

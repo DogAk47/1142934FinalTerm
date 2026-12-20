@@ -1,0 +1,150 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const go=require("../js/go.js");
+const music=require("../js/score.js");
+
+test("the clock counts legal placements, not turns, captures, or remaining stones",()=>{
+  const moves=go.replay(["C1","B1","B2","A2","A3",null]);
+  assert.equal(music.progress(moves).bpm,63.75);
+  assert.equal(typeof go.move(moves,"B1"),"string");
+  const played=go.move(moves,"A1");
+  assert.equal(played.removed.length,2);
+  moves.push(played);
+  assert.deepEqual(music.progress(moves),{placed:6,step:6,bpm:64.5,stage:0});
+  moves.pop();
+  assert.equal(music.progress(moves).bpm,63.75);
+  moves.pop();
+  assert.equal(music.progress(moves).bpm,63.75);
+});
+
+test("five exact tempo bands, bounded at placement 64 even in very long games",()=>{
+  const placements=[];
+  for(let i=0;i<=165;i++){
+    const s=music.progress(placements);
+    assert.equal(s.bpm,60+.75*Math.min(64,i));
+    assert.equal(s.stage,Math.min(4,Math.floor(i/16)));
+    placements.push({p:"E5"});
+  }
+});
+
+test("reviewing the demonstration uses its 32 played points and ignores both passes",()=>{
+  const moves=go.replay(go.demo);
+  for(const n of [34,33,32,10,11,24,0,8,16,17,2,31,1,34]){
+    const view=moves.slice(0,n);
+    const placed=Math.min(32,n);
+    assert.equal(music.progress(view,true).bpm,60+1.5*placed);
+    assert.equal(music.progress(view,true).stage,Math.floor(placed/8));
+    assert.equal(music.progress(view).bpm,60+.75*placed);
+  }
+});
+
+test("score events stay within their audio beat, vary across phrases and retain pitch at different speeds",()=>{
+  const lengths=[];
+  for(let stage=0;stage<5;stage++){
+    const shapes=new Set(),events=[];
+    for(let beat=0;beat<192;beat++){
+      const line=music.beatEvents(beat,stage);
+      for(const e of line){
+        assert.equal(Math.floor(e.beat),beat%8);
+        assert.ok(e.v>0&&e.v<=1&&Math.abs(e.pan)<=1&&e.key>0&&e.len>0);
+        assert.ok(Number.isFinite(e.bend));
+        assert.ok(["qin","glass","reed","bow","drum","rim"].includes(e.kind));
+      }
+      const play=s=>{
+        const notes=[];
+        music.perform({play:(kind,t,k)=>{assert.ok(t>=3&&t<3+s);notes.push([kind,k]);}},beat,stage,3,s);
+        return notes;
+      };
+      assert.deepEqual(play(1),play(60/108));
+      events.push(...line);
+      if(beat%8===7)shapes.add(JSON.stringify(events.splice(0)));
+    }
+    assert.ok(shapes.size>=6);
+    const notes=Array.from({length:96},(_,i)=>music.beatEvents(i,stage)).flat();
+    assert.equal(notes.some(e=>e.kind==="drum"),stage>=2);
+    assert.ok(notes.some(e=>e.kind==="qin")&&notes.some(e=>e.kind==="glass"));
+    lengths.push(notes.length);
+  }
+  for(let i=1;i<lengths.length;i++)assert.ok(lengths[i]>lengths[i-1]);
+});
+
+test("free-time opening and fish impacts share the visual timestamps, with no retrigger after seeking",()=>{
+  function cue(scene,offset=0){
+    const notes=[],water=[];
+    const group={play:(kind,t,key,v,d,pan)=>notes.push({kind,t,key,pan}),
+      wash:(t,d,f,to,v,pan)=>water.push({t,pan})};
+    music.cinema(group,scene,10,offset,[-.6,.15]);
+    return {hits:notes.filter(e=>e.kind==="stone"),water,notes};
+  }
+  assert.equal(cue("opening").hits[0].t,13.221);
+  const {hits,water}=cue("ending");
+  assert.equal(hits.length,2);
+  for(const [i,hit] of hits.entries()){
+    assert.ok(Math.abs(hit.t-(10+1.22+2.83+.123*i))<1e-8);
+    assert.equal(hit.pan,[-.6,.15][i]);
+    assert.ok(water.some(w=>w.t===hit.t&&w.pan===hit.pan));
+  }
+  const resume=cue("ending",4.1);
+  assert.equal(resume.hits.length,1);
+  assert.ok([...resume.notes,...resume.water].every(e=>e.t>=14.1));
+  assert.equal(cue("ending",6.56).hits.length,0);
+});
+
+// Exercise the same local worker payload and the synchronous fallback without
+// needing sound hardware. A single cache entry must contain identical PCM.
+function testBank(Worker){
+  const {readFileSync}=require("node:fs"),vm=require("node:vm");
+  const samples=[],scope={
+    Worker,Float32Array,
+    Blob:class{constructor(parts){this.source=parts.join("");}},
+    URL:{createObjectURL:blob=>blob.source,revokeObjectURL(){}},
+    setTimeout,clearTimeout
+  };
+  vm.runInNewContext(readFileSync(require.resolve("../js/instruments.js"),"utf8"),scope);
+  const ctx={
+    sampleRate:24000,
+    createConvolver:()=>({connect(){}}),
+    createGain:()=>({connect(){},gain:{}}),
+    createBuffer(n,frames){
+      const d=new Float32Array(frames);
+      if(n===1)samples.push(d);
+      return {getChannelData:()=>d};
+    }
+  };
+  return {bank:scope.QiOrchestra.orchestra(ctx,{}),samples};
+}
+
+test("background notes use the same PCM as live synthesis and coalesce duplicate requests",async()=>{
+  let terminated=false;
+  const {bank,samples}=testBank(class{
+    constructor(source){
+      this.scope={postMessage:data=>this.onmessage({data})};
+      require("node:vm").runInNewContext(source,{self:this.scope,Float32Array});
+    }
+    postMessage(data){queueMicrotask(()=>this.scope.onmessage({data}));}
+    terminate(){terminated=true;}
+  });
+  const original=testBank();
+  for(const args of [["bow",45,.51],["reed",67,.56],["qin",50,.71],["drum",65,.61]]){
+    const job=bank.prefetch(...args);
+    assert.ok(job);assert.equal(job,bank.prefetch(...args));
+    await job;
+    assert.equal(bank.cached(...args),true);
+    bank.prepare(...args);original.bank.prepare(...args);
+  }
+  assert.equal(samples.length,4);
+  assert.deepEqual(samples,original.samples);
+  bank.dispose();assert.equal(terminated,true);
+});
+
+test("blocked workers and termination during a pending note leave normal playback available",async()=>{
+  for(const Worker of [undefined,class{constructor(){throw Error("restricted");}},class{postMessage(){}terminate(){}}]){
+    const {bank}=testBank(Worker);
+    const args=["stone",528,.7];
+    const job=bank.prefetch(...args);
+    bank.dispose();await job;
+    assert.equal(bank.cached(...args),false);
+    bank.prepare(...args);
+    assert.equal(bank.cached(...args),true);
+  }
+});
