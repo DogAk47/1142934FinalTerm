@@ -384,5 +384,89 @@
       node.onended=()=>node.disconnect();
     };
   }
-  root.QiOrchestra={orchestra,menuChime};
+  // Small impacts arrive irregularly. Each chip or bubble dies away in
+  // milliseconds, so a capture has texture without spelling out a melody.
+  function captureTexture(ctx,kind,take){
+    const foam=kind==="foam",water=foam||kind==="feed";
+    const drift=foam?.17:water?.365:0;
+    const b=ctx.createBuffer(1,Math.round(RATE*(water?.58:.34)),RATE);
+    const d=b.getChannelData(0),rnd=noise(7951+take*199+(water?911:0));
+    const unit=()=>.5+.5*rnd();
+    function grain(at,hz,decay,level){
+      const start=Math.round(at*RATE),span=decay*RATE;
+      const end=Math.min(d.length,start+Math.ceil(6*span));
+      const step=TAU*hz/RATE,damping=Math.exp(-1/span);
+      let phase=0,amp=1;
+      for(let i=start;i<end;i++){
+        // Air pockets change size as they escape the surface.
+        phase+=step*(1-drift*amp);
+        d[i]+=Math.sin(phase)*level*amp*Math.min(1,(i-start)/(water?36:7));
+        amp*=damping;
+      }
+    }
+    if(water){
+      // Only the last intake disturbs the deeper water.
+      if(!foam){
+        grain(.006,164+68*unit(),.027,.22);
+        grain(.024+.017*unit(),416+122*unit(),.014,.54);
+        grain(.058+.038*unit(),575+270*unit(),.011,.39);
+      }
+      for(let n=0;n<127;n++){
+        const at=.494*unit(),size=unit();
+        const env=foam?Math.min(1,at*7)*Math.exp(-at*6):Math.min(1,at*16)*Math.exp(-at*4.9);
+        grain(at,(foam?840:405)+1810*size**2,.004+.009*(1-size),
+          (.08+.28*unit())*(1-.30*size)*env);
+      }
+    }else{
+      // A shell breaking against wood, then the quieter chips bouncing.
+      for(let n=0;n<12;n++){
+        const at=n?.011+.212*unit()**1.25:0;
+        const f=n?750+1560*unit():420+136*unit(),v=n?.63*unit()*Math.exp(-at*9):1;
+        grain(at,f,.010,v*.73);
+        grain(at,f*1.71,.006,v*.58);
+        grain(at,f*2.84,.004,v*.37);
+      }
+    }
+    let low=0,body=0,peak=0;
+    for(let i=0;i<d.length;i++){
+      const t=i/RATE;
+      low+=(water?.17:.47)*(rnd()-low);body+=.05*(low-body);
+      const wash=water?(foam?.18:.57)*Math.min(1,t*(foam?11:23))*Math.exp(-t*7):
+        1.08*Math.exp(-t*160)+.33*Math.min(1,t*26)*Math.exp(-t*12);
+      d[i]=(d[i]+(low-body)*wash)*Math.min(1,i/12,(d.length-1-i)/480);
+      peak=Math.max(peak,Math.abs(d[i]));
+    }
+    for(let i=0;i<d.length;i++)d[i]/=peak;
+    return b;
+  }
+
+  function captureSounds(ctx,output){
+    const clips=new Map();
+    const variants={shell:0,foam:0,feed:0};
+    let lastBreak=-1;
+    return function play(kind,side,pan){
+      const landing=kind==="land",shell=kind==="break"||kind==="chip";
+      const name=shell?"shell":kind;
+      const take=landing?Number(side==="W"):variants[name]++%3;
+      const id=name+take;
+      if(!clips.has(id)){
+        const b=landing?sample(ctx,"stone",take?791:528,.91,0):captureTexture(ctx,name,take);
+        clips.set(id,b);
+      }
+      const src=ctx.createBufferSource(),v=ctx.createGain(),p=ctx.createStereoPanner?.();
+      src.buffer=clips.get(id);
+      const soft=kind==="chip"||kind==="foam";
+      src.playbackRate.value=(soft?1.12:1)*(side==="W"?1.035:.98);
+      v.gain.value=landing?.57:soft?.12:shell?.31:.28;
+      src.connect(v);
+      if(p){p.pan.value=Math.max(-1,Math.min(1,pan));v.connect(p);p.connect(output);}
+      else v.connect(output);
+      src.onended=()=>{src.disconnect();v.disconnect();p?.disconnect();};
+      // Reduced motion can deliver both events in the same frame.
+      const now=ctx.currentTime;
+      if(kind==="break")lastBreak=now;
+      src.start(kind==="feed"?Math.max(now,lastBreak+.12):now);
+    };
+  }
+  root.QiOrchestra={orchestra,menuChime,captureSounds};
 })(globalThis);

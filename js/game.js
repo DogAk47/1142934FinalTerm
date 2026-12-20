@@ -243,7 +243,7 @@
     try{master?.disconnect();}catch{}
     try{ctx?.close?.()?.catch?.(()=>{});}catch{}
     for(const name of Object.keys(channels))delete channels[name];
-    conductor=master=musicBus=pauseTone=pauseGain=performanceNode=airBuffer=playChime=filmAudio=null;
+    conductor=master=musicBus=pauseTone=pauseGain=performanceNode=airBuffer=playChime=playCapture=filmAudio=null;
     filtered=false;nextPulse=0;
   }
   function loseSound(){
@@ -361,7 +361,7 @@
     setTrack(button.dataset.bgm);remember();requestDraw();
   });
   const unlockHint=get(".enable-audio");
-  let lastHover=-Infinity,playChime=null;
+  let lastHover=-Infinity,playChime=null,playCapture=null;
   const menuNotes=[293.66,392,440,523.25,587.33,440,392];
   const menuHover=optionalAudio(menuHoverImpl);
   function menuHoverImpl(index){
@@ -472,30 +472,17 @@
     if(song==="rain"){playStoneTone(side,p);return;}
 
     softenTrack();
+    if(manual?.meal){captureCue("land",side,xOf(p)*.12);return;}
     const tone=side==="B"?545:889,pan=xOf(p)*.139;
     ping(tone,0,.104,.19,true,1,pan);ping(247,.003,.17,.109,true,1,pan);
     ping(tone*1.62,.005,.061,.085,true,1,pan);
     fizz(4820,1270,0,.078,.174,.002);
   }
-  function crackCue(index,side,p){
-    const f=(side==="B"?1382:1693)*(1+.123*(index%5)),pan=xOf(p)*.156;
-    ping(f,0,.195,.079,true,1,pan);ping(f*1.81,.017,.144,.031,false,.85,pan);
-    fizz(7600,1270,.001,.284,.236);
-    if(index===0){
-      ping(166,.015,.973,.23,false,.412);
-      fizz(356,2580,.04,1.19,.202,.38);
-    }
-  }
-  function swallowCue(index,total,side,pan){
-    const note=[293.66,392,440,587.33,659.26,784,880,1174.66][index%8]*(side==="B"?1:1.5);
-    ping(note*.80,0,.862,.127,false,1.25,pan);
-    ping(note*2.012,.038,.701,.033,false,1,pan);
-    fizz(1550,285,.005,.403,.119);
-    if(index===total-1){
-      for(const [i,ratio]of [1,1.5,2,3].entries())ping((side==="B"?196:293.66)*ratio,.085*i,2.1,.093/(1+i*.5),false,1,pan*.44);
-      fizz(3300,311,.08,.96,.146,.117);
-    }
-  }
+  const captureCue=optionalAudio((kind,side,pan)=>{
+    if(!sound||!prefs.effects||audio?.state!=="running"||!window.QiOrchestra?.captureSounds)return;
+    playCapture??=window.QiOrchestra.captureSounds(audio,channels.effects);
+    playCapture(kind,side,pan);
+  });
   const views=["slant","near","detail","above"];
   const art={height:100,petals:true,ripple:100,opacity:100,speed:100,width:116,fog:100,carpSize:100,swim:100,carpLight:100};
   const observe=get(".focus-qi");
@@ -5456,12 +5443,12 @@
       manual.landed=true;reflectPosition();
       if(allowMotion)contact={x:xOf(move.p),z:zOf(move.p),white:actor==="W",capture:!!meal,start:now,hold:manual.hold};
       strikeStone(actor,move.p);
-      if(attentive&&manual.born){
+      if(!meal&&attentive&&manual.born){
         const tonic=actor==="B"?293.66:392;
         [1,1.5,2,2.5].forEach((ratio,j)=>ping(tonic*ratio,.07+.108*j,1.38,.062,false,1,j%2?.27:-.27));
-      }else if(attentive&&manual.saved){
+      }else if(!meal&&attentive&&manual.saved){
         [293.66,440,587.33].forEach((hz,i)=>ping(hz,.073*i,1.06,.045/(1+.44*i),false,1.006));
-      }else if(attentive&&manual.warn){
+      }else if(!meal&&attentive&&manual.warn){
         ping(183.5,.024,.34,.085,false,.55);fizz(4800,870,.012,.165,.115);
       }
       if(song!=="rain"&&!meal)ping(actor==="B"?195.998:493.88,.05,1.1,.043);
@@ -5490,12 +5477,16 @@
         if(gl&&v<.26)addShadow(e.p,1-v);
         if(elapsed>=0&&!e.cracked){
           e.cracked=true;
-          if(i<8&&(allowMotion||i===0))crackCue(i,actor,e.p);
+          if(!i)captureCue("break",actor,e.x*.156);
+          else if(i===3&&allowMotion&&elapsed<.10)captureCue("chip",actor,e.x*.156);
         }
         if(impact>=e.arrival&&!e.absorbed){
           e.absorbed=true;
-          if(i===meal.events.length-1||allowMotion&&i<6)
-            swallowCue(i,meal.events.length,actor,meal.f.shoulder.x*.173);
+          // Use a single final splash. Skip missed ripples after a slow frame.
+          const n=meal.events.length,pan=meal.f.shoulder.x*.173;
+          if(i===n-1)captureCue("feed",actor,pan);
+          else if(allowMotion&&impact<e.arrival+.12&&(!i||(n>=6&&i===Math.floor(n/2))))
+            captureCue("foam",actor,pan);
         }
       }
     }

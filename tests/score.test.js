@@ -111,8 +111,45 @@ function testBank(Worker){
       return {getChannelData:()=>d};
     }
   };
-  return {bank:scope.QiOrchestra.orchestra(ctx,{}),samples};
+  return {bank:scope.QiOrchestra.orchestra(ctx,{}),samples,ctx,captureSounds:scope.QiOrchestra.captureSounds};
 }
+
+test("captured stones use bounded, short sound buffers even without a stereo panner",()=>{
+  const {ctx,captureSounds,samples}=testBank();
+  const output={},voices=[];
+  let attached=0;
+  const route={
+    connect(dest){this.dest=dest;attached++;},
+    disconnect(){attached--;}
+  };
+  ctx.currentTime=2;
+  ctx.createGain=()=>({...route,gain:{}});
+  ctx.createBufferSource=()=>({...route,playbackRate:{},start(t){this.at=t;voices.push(this);}});
+  const cue=captureSounds(ctx,output);
+  cue("break","B",-.42);
+  cue("feed","B",.32);
+  assert.ok(voices[1].at>voices[0].at,"reduced motion separates splash from impact");
+  ctx.currentTime=4;
+  cue("foam","W",.1);
+  assert.equal(voices[2].at,4);
+  assert.notDeepEqual(samples[1],samples[2]);
+  for(let n=0;n<12;n++){
+    for(const kind of ["land","break","chip","foam","feed"])cue(kind,n%2?"W":"B",0);
+  }
+  assert.ok(samples.length<=11);
+  for(const d of samples){
+    assert.ok(d.length<=.6*ctx.sampleRate);
+    assert.ok(d.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+    assert.ok(d.some(x=>Math.abs(x)>.5));
+    assert.ok(d[0]===0&&d.at(-1)===0);
+  }
+  for(const src of voices){
+    assert.equal(src.dest.dest,output);
+    assert.ok(src.dest.gain.value>0&&src.dest.gain.value<1);
+    src.onended();
+  }
+  assert.equal(attached,0);
+});
 
 test("background notes use the same PCM as live synthesis and coalesce duplicate requests",async()=>{
   let terminated=false;
