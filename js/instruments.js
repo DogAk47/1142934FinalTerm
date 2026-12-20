@@ -135,8 +135,73 @@
     }
   }
 
+  // Excite a short wooden cavity or the denser, inharmonic modes of jade.
+  // Contact, grain and resonance all come from the same strike.
+  function contact(d,jade,f,rnd){
+    const modes=jade?
+      [[.47,.036,.24],[1,.155,.68],[1.038,.089,.24],[1.78,.111,.48],[2.65,.07,.31],[4.13,.025,.16]]:
+      [[.56,.029,.39],[1,.021,.92],[1.67,.012,.61],[2.87,.009,.57],[4.54,.005,.32]];
+    const taps=Math.ceil(.009*RATE);
+    let grain=0;
+    for(let i=0;i<taps;i++){
+      grain+=.73*(rnd()-grain);
+      d[i]=grain*Math.exp(-i/(RATE*.00135));
+    }
+    for(const [ratio,decay,weight] of modes){
+      const hz=f*ratio*(1+.012*rnd()),retain=Math.exp(-1/(RATE*decay));
+      const a=2*retain*Math.cos(TAU*hz/RATE),b=-retain*retain;
+      const end=Math.min(d.length,Math.ceil(7*decay*RATE));
+      let y=0,x=Math.sin(TAU*hz/RATE)*weight*(1+.23*rnd());
+      for(let i=0;i<end;i++){
+        const next=a*x+b*y;
+        d[i]+=x;y=x;x=next;
+      }
+    }
+    // A pair of quiet, early reflections in the wooden pavilion.
+    const near=419,far=887;
+    for(let i=d.length-1;i>=near;i--)d[i]+=.11*d[i-near]+(i>=far?.054*d[i-far]:0);
+  }
+
+  // Filtered air changes colour with the gesture. A negative key draws
+  // the breath in, a positive one lets it trail away.
+  function breeze(d,key,rnd){
+    const cutoff=Math.abs(key)*TAU/RATE;
+    const cavity=resonator(Math.abs(key)*.44,.0022);
+    let soft=0,base=0,flutter=0,veil=0;
+    for(let i=0;i<d.length;i++){
+      const u=i/d.length,x=key<0?1-u:u;
+      const energy=Math.min(1,x*5.7)*(1-x)**2;
+      flutter+=.002*(rnd()-flutter);
+      const flow=cutoff*(.35+.76*energy);
+      soft+=flow*(rnd()-soft);veil+=flow*(soft-veil);
+      base+=.036*(veil-base);
+      d[i]=energy*(veil-base+.23*cavity(soft))*(1+6*flutter);
+    }
+  }
+
+  // The surface rustles in little clusters. Leave the deeper, rising
+  // air pockets to the fish so a rescue never sounds like feeding.
+  function ripple(d,size,rnd){
+    const unit=()=>.5+.5*rnd();
+    const roll=resonator(184+size*47,.004);
+    let low=0,last=0;
+    for(let i=0;i<d.length;i++){
+      const t=i/RATE;
+      low+=.14*(rnd()-low);last+=.03*(low-last);
+      d[i]=(.44*roll(low)+.43*(low-last))*Math.min(1,t*22)*Math.exp(-t*8);
+    }
+    for(let j=0;j<52;j++){
+      const start=Math.floor((.009+unit()**1.65*.38)*RATE);
+      const ring=resonator(540+size*178+2260*unit()**2,.002+.007*unit());
+      const level=(.018+.18*unit())*(1-start/d.length)**3;
+      const end=Math.min(d.length,start+1450);
+      for(let i=start;i<end;i++)d[i]+=ring(i===start?level:0);
+    }
+  }
+
   function lengthOf(kind){
-    const seconds={qin:3.42,glass:3.4,reed:3.8,bow:4.6,drum:1.87,rim:.4,stone:.178}[kind];
+    const seconds={qin:3.42,glass:3.4,reed:3.8,bow:4.6,drum:1.87,rim:.4,stone:.178,
+      wood:.21,jade:.8,wind:.72,water:.58}[kind];
     return Math.floor(RATE*seconds);
   }
   function sample(ctx,kind,key,force,variant){
@@ -146,11 +211,15 @@
   }
   function renderSample(d,kind,key,force,variant){
     const rnd=noise(99473*key+variant*2137+Math.round(12*force));
-    if(kind==="qin")plucked(d,key,force,variant,rnd);
+    if(kind==="water")ripple(d,key,rnd);
+    else if(kind==="wood"||kind==="jade")contact(d,kind==="jade",key,rnd);
+    else if(kind==="wind")breeze(d,key,rnd);
+    else if(kind==="qin")plucked(d,key,force,variant,rnd);
     else if(kind==="bow")bowed(d,key);
     else if(kind==="glass"||kind==="reed")overtones(d,key,force,kind==="reed",rnd);
     else percussion(d,kind,key,force,rnd);
-    const attack=(kind==="qin"?.0015:kind==="glass"?.005:kind==="reed"?.028:kind==="stone"?.0003:.001)*RATE;
+    const attack=(kind==="qin"?.0015:kind==="glass"?.005:kind==="reed"?.028:kind==="stone"?.0003:
+      kind==="wood"||kind==="jade"?.0004:.001)*RATE;
     const tail=Math.min(.09*RATE,d.length/5);
     let peak=0;
     for(let i=0;i<d.length;i++){
@@ -265,11 +334,11 @@
       dry.connect(output);
       if(output===dest)send.connect(reverb);
       function route(src,amp,pan,depth){
-        const p=ctx.createStereoPanner();
-        p.pan.value=pan;
+        const p=ctx.createStereoPanner?.()||ctx.createGain();
+        if(p.pan)p.pan.value=pan;
         src.connect(amp);amp.connect(p);p.connect(dry);
         let effect;
-        if(depth){
+        if(depth&&output===dest){
           effect=ctx.createGain();effect.gain.value=depth;p.connect(effect);effect.connect(send);
         }
         nodes.add(src);
@@ -280,7 +349,8 @@
         const src=ctx.createBufferSource();
         src.buffer=clip(kind,key,level,variant);
         const v=ctx.createGain();
-        const lift={qin:.343,glass:.19,reed:.173,bow:.205,drum:.642,rim:.192,stone:.435}[kind];
+        const lift={qin:.343,glass:.19,reed:.173,bow:.205,drum:.642,rim:.192,stone:.435,
+          wood:1,jade:1,water:1,wind:1}[kind];
         const len=Math.min(duration,src.buffer.duration);
         const vol=level*lift;
         v.gain.setValueAtTime(vol,at);
@@ -315,7 +385,7 @@
         src.buffer=b;tone.type="bandpass";tone.Q.value=.81;
         tone.frequency.setValueAtTime(from,at);tone.frequency.exponentialRampToValueAtTime(to,at+duration);
         const gain=ctx.createGain();gain.gain.value=power;
-        const p=ctx.createStereoPanner();p.pan.value=pan;
+        const p=ctx.createStereoPanner?.()||ctx.createGain();if(p.pan)p.pan.value=pan;
         src.connect(tone);tone.connect(gain);gain.connect(p);p.connect(dry);
         nodes.add(src);
         src.onended=()=>{nodes.delete(src);src.disconnect();tone.disconnect();gain.disconnect();p.disconnect();};
@@ -360,7 +430,13 @@
   // five pitches separately so hovering doesn't allocate a bank of oscillators.
   function menuChime(ctx,output){
     const clips=new Map();
-    return function play(hz){
+    let current=null;
+    function release(){
+      if(!current)return;
+      current.gain.setTargetAtTime(0,ctx.currentTime,.012);
+      current=null;
+    }
+    function play(hz){
       if(!clips.has(hz)){
         const b=ctx.createBuffer(1,Math.round(.44*RATE),RATE);
         const d=b.getChannelData(0),rng=noise(Math.round(hz*431));
@@ -379,18 +455,22 @@
         }
         clips.set(hz,b);
       }
-      const node=ctx.createBufferSource();
-      node.buffer=clips.get(hz);node.connect(output);node.start();
-      node.onended=()=>node.disconnect();
-    };
+      release();
+      const node=ctx.createBufferSource(),level=current=ctx.createGain();
+      node.buffer=clips.get(hz);node.connect(level);level.connect(output);
+      // A click in the same gesture replaces a pending hover.
+      node.start(ctx.currentTime+.045);
+      node.onended=()=>{node.disconnect();level.disconnect();if(current===level)current=null;};
+    }
+    play.release=release;
+    return play;
   }
   // Small impacts arrive irregularly. Each chip or bubble dies away in
   // milliseconds, so a capture has texture without spelling out a melody.
-  function captureTexture(ctx,kind,take){
+  function scatter(d,kind,take){
     const foam=kind==="foam",water=foam||kind==="feed";
     const drift=foam?.17:water?.365:0;
-    const b=ctx.createBuffer(1,Math.round(RATE*(water?.58:.34)),RATE);
-    const d=b.getChannelData(0),rnd=noise(7951+take*199+(water?911:0));
+    const rnd=noise(7951+take*199+(water?911:0));
     const unit=()=>.5+.5*rnd();
     function grain(at,hz,decay,level){
       const start=Math.round(at*RATE),span=decay*RATE;
@@ -437,7 +517,6 @@
       peak=Math.max(peak,Math.abs(d[i]));
     }
     for(let i=0;i<d.length;i++)d[i]/=peak;
-    return b;
   }
 
   function captureSounds(ctx,output){
@@ -450,7 +529,9 @@
       const take=landing?Number(side==="W"):variants[name]++%3;
       const id=name+take;
       if(!clips.has(id)){
-        const b=landing?sample(ctx,"stone",take?791:528,.91,0):captureTexture(ctx,name,take);
+        const b=landing?sample(ctx,"stone",take?791:528,.91,0):
+          ctx.createBuffer(1,Math.round(RATE*(shell?.34:.58)),RATE);
+        if(!landing)scatter(b.getChannelData(0),name,take);
         clips.set(id,b);
       }
       const src=ctx.createBufferSource(),v=ctx.createGain(),p=ctx.createStereoPanner?.();

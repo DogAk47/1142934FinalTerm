@@ -132,6 +132,54 @@
     }
   }
 
+  // Material, resonance (or water take), level, length, optional delay.
+  // A gesture has one main contact. Secondary layers are friction, air or water.
+  const cues={
+    tap:      [["wood",390,.132,.14]],
+    start:    [["wood",238,.23,.20],["stone",605,.14,.11,.012]],
+    flip:     [["wood",528,.125,.103],["wind",1230,.019,.16]],
+    open:     [["wood",325,.151,.19],["wind",1070,.028,.37]],
+    close:    [["wood",288,.112,.12],["wind",620,.020,.24]],
+    export:   [["jade",922,.076,.32],["wood",352,.092,.13]],
+    view:     [["wind",948,.051,.32]],
+    sideB:    [["stone",506,.38,.16]],
+    sideW:    [["stone",805,.35,.15]],
+    easy:     [["wood",452,.137,.14]],
+    normal:   [["wood",357,.16,.16]],
+    hard:     [["wood",272,.18,.19],["stone",685,.12,.075,.009]],
+    koi:      [["water",1,.074,.46],["jade",725,.098,.39]],
+    flora:    [["wood",315,.15,.16],["wind",940,.029,.39]],
+    cloud:    [["wind",680,.029,.52],["jade",819,.073,.52,.061]],
+    sound:    [["wind",910,.029,.33],["wood",355,.109,.14,.022]],
+    preview:  [["stone",624,.53,.17],["wood",342,.125,.2,.003]],
+    blocked:  [["stone",324,.4,.117],["wood",218,.168,.105,.016]],
+    passB:    [["wood",268,.184,.185],["wind",615,.036,.49]],
+    passW:    [["wood",398,.15,.157],["wind",806,.033,.52]],
+    inhale:   [["wind",-990,.086,.65],["water",2,.058,.38,.193]],
+    exhale:   [["wind",718,.079,.65]],
+    danger:   [["wood",195,.204,.16,.034],["wind",1410,.037,.23,.026]],
+    rescue:   [["water",0,.133,.55,.047],["wind",868,.034,.61,.023]],
+    aliveB:   [["jade",636,.151,.77,.074],["wind",802,.035,.64,.022]],
+    aliveW:   [["jade",789,.146,.79,.071],["water",1,.091,.57,.037]],
+    stamp:    [["wood",175,.27,.207],["stone",528,.18,.09,.009]],
+    winB:     [["wood",193,.239,.21],["jade",586,.141,.76,.043],["wind",570,.040,.69]],
+    winW:     [["wood",211,.203,.21],["jade",726,.144,.76,.042],["water",2,.091,.58]]
+  };
+  function gesture(group,name,at,pan=0,take=0){
+    for(const [kind,key,level,length,delay=0] of cues[name]){
+      group.play(kind,at+delay,key,level,length,pan,0,take);
+    }
+  }
+
+  // Keep the original sixteen-beat motif at 90 BPM, played on muted strings.
+  const originalLine=[55,62,0,67,69,0,67,59,57,52,0,62,59,0,55,0];
+  function originalBeat(group,beat,at){
+    const n=beat%16,key=originalLine[n];
+    if(n%4===0)group.play("qin",at,n<8?43:38,.43,2.3,-.25);
+    if(key)group.play(n%4===3?"glass":"qin",at+.037,key,n%4===0?.33:.41,1.46,.14,0,beat%3);
+    if(n===5||n===13)group.play("wood",at+.065,282,.071,.16,-.13);
+  }
+
   function playStone(group,time,side,x,serial){
     const variant=(serial+Math.abs(Math.round(x)))%3;
     group.play("stone",time,(side==="B"?528:791)+variant*11,.76,.17,x*.12,0,variant);
@@ -185,14 +233,17 @@
     note(2.04,"qin",60,.58,.88,-.12);
     note(2.31,"qin",55,.63,.96,-.03);
     note(2.34,"reed",67,.56,1.13,.27,-124);
-    for(const [i,key] of [62,65,67,69,74].entries())
-      note(2.44+i*.197,"glass",key,i===4?.65:.42,.88,Math.sin(i*2)*.53);
-    water(2.17,1.23,490,3520,.111);
+    // Rise on a continuous breath, with one jade glint at the crest.
+    note(2.23,"wind",-960,.148,.72,-.38);
+    note(2.57,"wind",-1320,.115,.72,.44);
+    note(2.98,"jade",816,.141,.78,.17);
+    water(2.17,1.23,490,2960,.093);
     // A breath at the crest, then two independently located impacts.
     for(const [i,x] of landing.entries()){
       const t=4.05+.123*i;
       note(t,"drum",i?87:54,i?.68:1,1.85,x*.48);
       note(t,"stone",i?813:532,.53,.13,x);
+      note(t+.049,"water",i,.157,.58,x);
       water(t,.28,6300,1600,.41,x);
       water(t+.014,1.24,1650,280,.29,x);
       water(t+.12,.91,4300,810,.129,-x);
@@ -236,6 +287,7 @@
       return work;
     }
     const gain=1.8;
+    let gestures=null,take=0,track="rain";
     let pulse=null,bed=null,foley=null,film=null,sounds=null,level=null,disposed=false;
     let section="",meter=progress([]),beat=0,next=0,timer=null,origin=0;
     // Predict just a few beats of PCM, never actual note times or moves.
@@ -246,6 +298,7 @@
     function anticipate(){
       if(!make.prefetch||!pulse)return;
       for(let i=0;i<3;i++){
+        if(track==="original"){originalBeat(preview,beat+i,0);continue;}
         perform(preview,beat+i,meter.stage,0,1);
         // A move can switch phrases just before the next scheduled beat.
         if(meter.stage<4&&meter.step%16>=12)perform(preview,beat+i,meter.stage+1,0,1);
@@ -256,8 +309,9 @@
       const now=ctx.currentTime;
       if(next<now-.04)next=now+.024; // never catch up with a burst
       if(next>now+.19)return;
-      const seconds=60/meter.bpm;
-      perform(pulse,beat++,meter.stage,next,seconds);
+      const seconds=track==="original"?60/90:60/meter.bpm;
+      if(track==="original")originalBeat(pulse,beat++,next);
+      else perform(pulse,beat++,meter.stage,next,seconds);
       next+=seconds;anticipate();
     }
     function stopBeats(){
@@ -285,13 +339,15 @@
     layers(ctx).then(decoded=>{
       if(!disposed){sounds=decoded;startLayer();startSurge();}
     }).catch(()=>{ /* The live instruments can still play without an MP3 decoder. */ });
-    function sync(mode,progression,enabled,offset=0,landing){
+    function sync(mode,progression,enabled,offset=0,landing,selection="rain"){
       const old=meter;meter=progression;
       const nextSection=enabled?mode:"";
       const isBoard=["play","demo","review"].includes(nextSection);
       const isFilm=nextSection==="opening"||nextSection==="ending";
+      const changed=track!==selection;
+      track=selection;
       if(mode==="home"||mode==="opening")beat=0;
-      if(section===nextSection){
+      if(section===nextSection&&!(changed&&isBoard)){
         // Coalesce rapid jumps through the game tree and cancel stale notes.
         if(isBoard&&(old.placed>meter.placed||
             (section==="review"&&old.placed!==meter.placed))){
@@ -308,7 +364,7 @@
       if(isFilm){
         film=make(gain);origin=now+.015-offset;
         cinema({wash:foley.wash,play:(kind,...args)=>{
-          (kind==="stone"?foley:film).play(kind,...args);
+          (["stone","wind","water","jade"].includes(kind)?foley:film).play(kind,...args);
         }},section,origin,offset,landing);
         startSurge();
       }
@@ -324,7 +380,7 @@
       }else{
         bed?.stop(now,.13);bed=level=null;
       }
-      if(isBoard){
+      if(isBoard&&track!=="spring"){
         if(section==="review")beat=Math.floor(meter.step/8)*8;
         startBeats(.21);
       }
@@ -334,6 +390,16 @@
       const t=ctx.currentTime+.003;
       playStone(foley,t,side,x,serial);
       pulse?.damp(t);
+    }
+    function effect(name,pan=0,delay=0){
+      if(disposed)return;
+      gestures??=make(1,effects);
+      gesture(gestures,name,ctx.currentTime+delay,pan,take++%3);
+    }
+    function previewMusic(){
+      const preview=make(gain);
+      preview.play("qin",ctx.currentTime,50,.48,1.15);
+      preview.stop(ctx.currentTime+1.18);
     }
     function position(){
       if(!film||ctx.state!=="running")return null;
@@ -346,11 +412,11 @@
       preview.stop(ctx.currentTime+1.16);
     }
     function dispose(){
-      disposed=true;clearInterval(timer);timer=null;make.dispose?.();
+      disposed=true;clearInterval(timer);timer=null;make.dispose?.();gestures?.stop();
       pulse=bed=foley=film=sounds=level=null;
     }
-    return {sync,stone,position,sampleAir,prepare,dispose};
+    return {sync,stone,effect,previewMusic,position,sampleAir,prepare,dispose};
   }
-  root.RainScore={progress,beatEvents,perform,playStone,layers,cinema,create};
+  root.RainScore={progress,beatEvents,perform,originalBeat,gesture,playStone,layers,cinema,create};
   if(typeof module==="object"&&module.exports)module.exports=root.RainScore;
 })(globalThis);

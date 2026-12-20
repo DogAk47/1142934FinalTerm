@@ -77,17 +77,66 @@ test("free-time opening and fish impacts share the visual timestamps, with no re
     return {hits:notes.filter(e=>e.kind==="stone"),water,notes};
   }
   assert.equal(cue("opening").hits[0].t,13.221);
-  const {hits,water}=cue("ending");
+  const {hits,water,notes}=cue("ending");
+  const ascent=notes.filter(e=>e.t>=12.2&&e.t<13.4);
+  assert.equal(ascent.filter(e=>e.kind==="jade").length,1);
+  assert.ok(ascent.some(e=>e.kind==="wind"));
+  assert.ok(!ascent.some(e=>e.kind==="glass"));
   assert.equal(hits.length,2);
   for(const [i,hit] of hits.entries()){
     assert.ok(Math.abs(hit.t-(10+1.22+2.83+.123*i))<1e-8);
     assert.equal(hit.pan,[-.6,.15][i]);
     assert.ok(water.some(w=>w.t===hit.t&&w.pan===hit.pan));
+    assert.ok(notes.some(n=>n.kind==="water"&&Math.abs(n.t-hit.t-.049)<1e-8&&n.pan===hit.pan));
   }
   const resume=cue("ending",4.1);
   assert.equal(resume.hits.length,1);
   assert.ok([...resume.notes,...resume.water].every(e=>e.t>=14.1));
   assert.equal(cue("ending",6.56).hits.length,0);
+});
+
+test("short gestures use only the five materials, with one jade resonance at most",()=>{
+  const names=["tap","start","flip","open","close","export","view","sideB","sideW","easy","normal","hard",
+    "koi","flora","cloud","sound","preview","blocked","passB","passW","inhale","exhale","danger","rescue",
+    "aliveB","aliveW","stamp","winB","winW"];
+  const {bank,samples}=testBank();
+  const durations={wood:.21,jade:.8,water:.58,wind:.72,stone:.178};
+  const used=new Set();
+  for(const name of names){
+    const notes=[];
+    music.gesture({play:(...args)=>notes.push(args)},name,3,-.25,2);
+    assert.ok(notes.length>=1&&notes.length<=3,name);
+    assert.ok(notes.filter(n=>n[0]==="jade").length<=1,name);
+    for(const [kind,t,key,level,len,pan,bend,take] of notes){
+      assert.ok(t>=3&&t<=3.2&&Number.isFinite(key)&&level>0&&level<1,name);
+      assert.ok(len>0&&len<=durations[kind],name);
+      assert.deepEqual([pan,bend,take],[-.25,0,2]);
+      used.add(kind);
+      bank.prepare(kind,key,level);
+    }
+  }
+  assert.deepEqual(used,new Set(Object.keys(durations)));
+  for(const d of samples){
+    assert.ok(d.length<=24000*.8&&d.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+    assert.ok(d.some(x=>Math.abs(x)>.1));
+    assert.ok(d[0]===0&&d.at(-1)===0);
+  }
+  bank.dispose();
+});
+
+test("the original tune repeats after sixteen beats on plucked strings and wood",()=>{
+  const cycle=start=>Array.from({length:16},(_,i)=>{
+    const notes=[];
+    music.originalBeat({play:(kind,t,key)=>{
+      assert.ok(["qin","glass","wood"].includes(kind)&&t>=2&&t<2.1);
+      notes.push([kind,key]);
+    }},i+start,2);
+    return notes;
+  });
+  const motif=cycle(0);
+  assert.deepEqual(cycle(16),motif);
+  assert.deepEqual(motif.map(beat=>beat.find(([kind,k])=>kind!=="wood"&&k>=50)?.[1]||0),
+    [55,62,0,67,69,0,67,59,57,52,0,62,59,0,55,0]);
 });
 
 // Exercise the same local worker payload and the synchronous fallback without
@@ -162,14 +211,16 @@ test("background notes use the same PCM as live synthesis and coalesce duplicate
     terminate(){terminated=true;}
   });
   const original=testBank();
-  for(const args of [["bow",45,.51],["reed",67,.56],["qin",50,.71],["drum",65,.61]]){
+  const voices=[["bow",45,.51],["reed",67,.56],["qin",50,.71],["drum",65,.61],
+    ["wood",268,.184],["jade",789,.146],["water",2,.058],["wind",-990,.086]];
+  for(const args of voices){
     const job=bank.prefetch(...args);
     assert.ok(job);assert.equal(job,bank.prefetch(...args));
     await job;
     assert.equal(bank.cached(...args),true);
     bank.prepare(...args);original.bank.prepare(...args);
   }
-  assert.equal(samples.length,4);
+  assert.equal(samples.length,voices.length);
   assert.deepEqual(samples,original.samples);
   bank.dispose();assert.equal(terminated,true);
 });
