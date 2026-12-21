@@ -678,7 +678,7 @@
   nightSky();
   const season={value:new T.Vector2(1,0)},surge={value:1},pulseAt={value:new T.Vector2(0,-1)};
   const grassHeight={value:1},waterSpeed={value:1};
-  const changeRate={value:1},giltPower={value:1},focusWhite={value:1};
+  const changeRate={value:1},giltPower={value:1};
   const SIZE=136;
   const steps=[], other=s=>s==="W"?"B":"W";
   let manual=null,warningTimer=0,hoverPlace=null;
@@ -694,7 +694,7 @@
   }
   const mapA=makeLayer(),mapB=makeLayer();
   const dataA=mapA.image.data,dataB=mapB.image.data;
-  const mapUniforms={mapA:{value:mapA},mapB:{value:mapB},progress:changeRate,giltPower,focusWhite,insight,auraClock,auraWidth,auraFog};
+  const mapUniforms={mapA:{value:mapA},mapB:{value:mapB},progress:changeRate,giltPower,insight,auraClock,auraWidth,auraFog};
   const kernels=Array.from({length:9},(_,i)=>[1.18, .346, .091].map(freq=>
     Float32Array.from({length:SIZE},(_,j)=>Math.exp(-(((j+.5)*16/SIZE-8-(i-4))**2)*freq))));
   function imprint(board,out){
@@ -781,7 +781,7 @@
     giltPower.value=attentive||!["play","demo","count","review","study"].includes(mode)?art.opacity/100:0;
   }
   const mixShader=`
-    uniform float progress,giltPower,focusWhite,insight,auraClock,auraWidth,auraFog;
+    uniform float progress,giltPower,insight,auraClock,auraWidth,auraFog;
     uniform sampler2D mapA,mapB;
     vec3 soil(vec2 p){
       vec2 uv=clamp(p/16.+.5,.001,.999);
@@ -1631,8 +1631,6 @@
     float cloud(vec2 p){return texture2D(field,p).r;}
     float lens(float d,float width){return 1.-smoothstep(0.,width,abs(d));}
   `;
-  const sources=Array.from({length:81},()=>new T.Vector2(50,50));
-  const sourceCount={value:0},sourceBloom={value:1};
   const schoolLayer=gl?new T.WebGLRenderTarget(1024,1024,{depthBuffer:true,minFilter:T.LinearFilter,magFilter:T.LinearFilter}):null;
   const blackBack={value:new T.Vector2()},whiteBack={value:new T.Vector2()};
   const ripplePaper=bitmap(768,768),ripplePen=ripplePaper.getContext("2d");
@@ -3128,94 +3126,7 @@
         gl_FragColor=vec4(mix(glow,petal,localSun),mix(fire,1.-smoothstep(.21,.49,r),localSun)*alpha);
       }`,{depthWrite:false,transparent:true}));
   breeze.frustumCulled=false;breeze.renderOrder=12;room.add(breeze);
-  const rings=painted({},uvVertex,climateShader+`
-    varying vec2 vUv;
-    void main(){
-      vec2 p=vUv-.5;
-      float r=length(p)*2.;
-      float q=fract(t*.55);
-      float ripple=lens(r-(.35+.63*q),.028)*(1.-q);
-      float border=lens(r-.36,.12);
-      vec3 color=mix(vec3(.99,.49,.04),vec3(.025,.8,.79),focusWhite);
-      vec3 gold=vec3(1.,.94,.54);
-      vec3 col=mix(color,gold,border*.69+ripple);
-      float alpha=clamp(.92*(1.-smoothstep(.32,.78,r))+ripple,0.,1.);
-      gl_FragColor=vec4(col,alpha);
-    }`,{depthWrite:false,transparent:true});
-  function makeLotus(){
-    const pts=[],shade=[];
-    const group=new T.BufferGeometry();
-    for(let level=0;level<2;level++){
-      const count=level?6:8;
-      for(let i=0;i<count;i++){
-        const a=i*tau/count+level*.42;
-        const v=(r,w,h,tint)=>[[r*Math.cos(a)-w*Math.sin(a),h,r*Math.sin(a)+w*Math.cos(a)],tint];
-        const root=v(.016,0,.031,0),tip=level?v(.187,0,.32,.91):v(.365,0,.21,.92);
-        const m=level?.15:.22, b=level?.20:.102;
-        const l=v(m,-.104,b,.53),r=v(m,.104,b,.66),body=v(m-.03,0,b-.044,.16);
-        for(const q of [root,l,body,body,l,tip,root,body,r,body,tip,r]){
-          pts.push(...q[0]);shade.push(q[1]);
-        }
-      }
-    }
-    group.setAttribute("position",new T.Float32BufferAttribute(pts,3));
-    group.setAttribute("petal",new T.Float32BufferAttribute(shade,1));
-    return group;
-  }
-  const flowerGeo=makeLotus();
-  const wilt={value:0};
-  const flowerMat=painted({wilt},`attribute float petal;varying float tone;
-    uniform float wilt,auraClock;
-    void main(){
-      vec3 p=position;
-      float sway=sin(auraClock*1.9+modelMatrix[3].x*1.4+modelMatrix[3].z);
-      p.xz*=1.+petal*(.075*sway+.16*wilt);
-      p.y+=petal*(.037*sway-.115*wilt);
-      tone=petal;
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-    }`,
-    climateShader+`varying float tone;
-      uniform float wilt;
-      void main(){
-        vec3 tip=vec3(1.,.32,.59);
-        vec3 c=mix(vec3(1.,1.,.81),tip,smoothstep(.29,.98,tone));
-        c=mix(c,vec3(.76,.41,.25),wilt*.69);
-        gl_FragColor=vec4(c,1.);
-      }`,{side:T.DoubleSide});
-  const pollen=new T.MeshBasicMaterial({color:0xffce28});
-  const heart=new T.SphereGeometry(.087,9,7);
-  const groupSize=81;
-  const needles=new T.BufferGeometry();
-  const needlesPos=[],needlesCol=[];
-  for(let j=0;j<3;j++){
-    const h=.115+j*.143,w=.277-j*.048;
-    for(let i=0;i<8;i++){
-      const a=i*tau/8,b=(i+1)*tau/8;
-      needlesPos.push(Math.sin(a)*w,h,Math.cos(a)*w,
-        .033,h+.291-j*.023,.0,Math.sin(b)*w,h,Math.cos(b)*w);
-      const s=.89+.18*Math.sin(a*2.1)+j*.18;
-      needlesCol.push(.035*s,.25*s,.18*s,.35*s,.75*s,.42*s,.019*s,.15*s,.12*s);
-      const tip=1.036;
-      needlesPos.push(Math.sin(a)*w,h,Math.cos(a)*w,Math.sin(b)*w,h,Math.cos(b)*w,Math.sin(b)*w*tip,h-.033,Math.cos(b)*w*tip);
-      needlesCol.push(1,.75,.22,.98,.51,.069,.99,.77,.43);
-    }
-  }
-  needles.setAttribute("position",new T.Float32BufferAttribute(needlesPos,3));
-  needles.setAttribute("color",new T.Float32BufferAttribute(needlesCol,3));
-  const pineTip=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-  const stoneTip=new T.MeshBasicMaterial({color:0xffd26c});
-  const seedRing=new T.PlaneGeometry(1.58,1.58);
-  const springs=Array.from({length:groupSize},()=>{
-    const stem=new T.Group();room.add(stem);
-    const lily=mesh(flowerGeo,flowerMat,stem);
-    const shining=mesh(seedRing,rings,stem);
-    shining.rotation.x=-Math.PI/2;shining.renderOrder=4;
-    const inner=mesh(heart,pollen,stem);inner.position.y=.277;
-    const pine=mesh(needles,pineTip,stem);
-    const amber=mesh(heart,stoneTip,stem);
-    amber.scale.setScalar(.693);amber.position.y=.703;
-    return {stem,lily,inner,pine,amber};
-  });
+  const libertyGarden=window.QiArt.garden(T,room,xOf,zOf,!!gl);
   // Preserve the visible plant silhouettes from every camera position, including canopy tips.
   const keepForeground={
     stencilWrite:true,stencilFunc:T.EqualStencilFunc,stencilRef:0,
@@ -3225,7 +3136,7 @@
   if(gl){
     ground.renderOrder=-30;
     garden.renderOrder=-20;
-    const solid=[garden.material,flowerMat,pollen,pineTip,stoneTip,...Object.values(normalStones),...Object.values(litStones)];
+    const solid=[garden.material,...Object.values(normalStones),...Object.values(litStones)];
     for(const material of solid){
       Object.assign(material,{stencilWrite:true,stencilFunc:T.AlwaysStencilFunc,
         stencilRef:1,stencilWriteMask:255,stencilFail:T.KeepStencilOp,stencilZFail:T.KeepStencilOp,stencilZPass:T.ReplaceStencilOp});
@@ -3244,7 +3155,6 @@
     glow.rotation.x=-Math.PI/2;glow.position.set(obj.body.position.x,.013,obj.body.position.z);
     glow.renderOrder=2;obj.rim=glow;
   }
-  const gardenPair=window.QiArt.pair(T,room,p=>[xOf(p),zOf(p)]);
   const streams=window.QiBreath.createStreams(T,room,xOf,zOf,!!gl);
   let bloomAt=-100,rescueAt=-100,atariAt=-100;
   function restoration(t){
@@ -3258,49 +3168,12 @@
     const breathing=attentive&&selectedGroup?.stones.length>0&&!counting()&&!manual?.meal;
     const relief=restoration(t),rush=breathing?Math.sin(relief*pi):0;
     const dry=weak?(allowMotion?curves(0,.86,t-atariAt):1):0;
-    wilt.value=dry;
-    const pulse=!alive&&air.length===2?3.65:1.67;
     // Hold one string in focus through rapid exchanges, including the stone's descent.
     const sustained=mode==="demo"&&tour.auto&&!!showcase.subject(steps.length);
     if(sustained)scale=1;
     const shown=breathing&&(sustained||!manual||manual.landed);
     streams.update(shown?selectedGroup:null,selectedPoint,t,insight.value*scale,relief,.398*profileHeight.value);
-    if(!white&&air.length&&!alive){
-      const pos=needles.getAttribute("position");
-      for(let j=0;j<pos.count;j++){
-        const k=j*3,h=needlesPos[k+1];
-        pos.setX(j,needlesPos[k]+h*h*(.058*Math.sin(t*pulse+3*h+needlesPos[k+2]*5)+dry*.235));
-        pos.setY(j,h*(1-.18*dry)+.014*Math.sin(t*2.4+j*.27));
-      }
-      pos.needsUpdate=true;
-      pineTip.color.setRGB(1,.98-.48*dry,1-.66*dry);
-    }
-    gardenPair(alive?air:null,activeSide,t,allowMotion?t-bloomAt:10);
-    sourceBloom.value=scale;
-    sourceCount.value=air.length;
-    focusWhite.value=white?1:0;
-    for(let i=0;i<springs.length;i++){
-      const {stem,lily,inner,pine,amber}=springs[i];
-      const p=air[i];stem.visible=Boolean(p)&&!(alive&&gl);
-      if(!p)continue;
-      sources[i].set(xOf(p),zOf(p));
-      stem.position.set(xOf(p),.031,zOf(p));
-      const wave=t*pulse+i*1.74;
-      const strength=weak?1-dry*(.35-.045*Math.sin(t*5.43)):1+.12*rush;
-      const opening=alive?1.25*ease((t-bloomAt-.13*i)/.84):1;
-      stem.scale.setScalar(scale*(1+.062*Math.sin(wave))*strength*opening);
-      stem.scale.y*=1-.37*dry+.22*rush;
-      lily.rotation.y=.14*Math.cos(wave*.5)+i;
-      lily.rotation.z=.32*dry+.06*Math.sin(wave);
-      inner.position.y=.277-.057*dry;
-      lily.position.y=.017+.027*Math.sin(wave);
-      lily.visible=inner.visible=white;
-      pine.visible=amber.visible=!white;
-      amber.position.y=.707+.067*Math.sin(wave*1.21);
-      pine.rotation.z=.07*Math.sin(wave*.81)-dry*.27;
-      amber.position.x=.235*dry;
-      amber.position.y*=1-.18*dry;
-    }
+    libertyGarden.update(air,white,alive,t,scale,dry,rush,allowMotion,bloomAt);
     const tint=weak?0xff5732:rush>.18?0x78ffbd:white?0x85fff6:0xffbb4c;
     for(const m of Object.values(litStones)){
       m.uniforms.heat.value=(.56+.14*Math.sin(2.43*t))*scale;
@@ -4610,29 +4483,7 @@
       if(r<.2) continue;
       paintFallbackGo(c,body,x,y,r,p);
     }
-    for(const {stem} of springs)if(stem.visible){
-      const pt=stem.position;
-      const [x,y]=project(pt.x,.15,pt.z);
-      const s=Math.abs(project(pt.x+.35,.15,pt.z)[0]-x)*stem.scale.x;
-      c.save();c.translate(x,y);c.scale(s,s*(.47+.53*Math.sin(pitch))*(stem.scale.y/(stem.scale.x||1)));
-      c.rotate(wilt.value*.29);
-      haze(c,0,0,2.3,2.3,activeSide==="W"?"#36f7c8ff":"#ffab19ff");
-      if(activeSide==="B"){
-        c.fillStyle="#633618";c.fillRect(-.08,-.58,.16,1.03);
-        for(let i=0;i<3;i++){
-          c.fillStyle=(wilt.value>.5?["#553512","#855125","#bc7543"]:["#124539","#277e52","#4aab6d"])[i];
-          const b=.27-i*.49,w=.82-i*.14;
-          c.beginPath();c.moveTo(-w,b);c.lineTo(0,b-.98);c.lineTo(w,b);c.fill();
-        }
-        circle(c,0,-1.83,.21,"#ffcc4a");c.restore();continue;
-      }
-      c.rotate(Math.sin(t)*.15);
-      for(let i=0;i<8;i++){
-        c.rotate(tau/8);
-        oval(c,0,.51,.32,.57,0,wilt.value>.5?"#c47653":"#ffbabc");oval(c,0,.39,.21,.45,0,"#fff7ec");
-      }
-      circle(c,0,0,.315,"#ffb52d");c.restore();
-    }
+    libertyGarden.fallback(c,project,pitch);
     const grains=(90+ice*158)*(detail()===2?1:.55);
     if(art.petals)for(const [i,[u,v,d]]of cloudGrains.entries()){
       if(i>grains)break;
@@ -5251,57 +5102,50 @@
       }
       c.restore();
     }
-    if(selectedGroup?.alive){
-      const white=activeSide==="W",age=allowMotion?t-bloomAt:10;
+    if(selectedGroup?.alive&&allowMotion){
+      // A short reflection as the two eyes open, leaving the gardens in view.
       for(const [i,p] of selectedGroup.eyes.slice(0,2).entries()){
-        const u=age-.13*i;if(u<0)continue;
-        const top=white ? .42 : 1.12;
-        const [x,y]=project(xOf(p),.019+top*ease(u/1.09),zOf(p));
-        const q=Math.sin(clamp(u/1.83)*pi);
-        const light=white?"#b9ffff":"#ffe399";
-        c.save();c.globalCompositeOperation="lighter";
-        c.globalAlpha=(white ? .26 : .45)+.34*q;
-        haze(c,x,y,unit*(.23+.31*q),unit*(.23+.31*q),light+"ad");
-        streak(c,x,y,unit*(.36+.87*q),unit*.025,light,.91);
-        if(!gl){
-          for(let k=0;k<24;k++){
-            const a=k*2.18+u,b=fraction(k*.474+t*.436);
-            const [x1,y1]=project(xOf(p)+Math.sin(a)*.47,b*(.9+q),zOf(p)+Math.cos(a)*.47);
-            circle(c,x1,y1,unit*.032,light);
-          }
-        }
+        const age=t-bloomAt-.13*i;
+        if(age<=0||age>=1.32)continue;
+        const [x,y]=project(xOf(p),.032,zOf(p)),q=Math.sin(pi*age/1.32);
+        c.save();c.globalAlpha=.31*q;
+        const r=unit*(.35+.29*q);
+        haze(c,x,y,r,r*Math.sin(pitch),activeSide==="W"?"#cefff2":"#ffe3a5");
         c.restore();
       }
     }
     c.restore();
   }
-  // A small, screen-facing prohibition sign stays legible even on a tilted board.
-  function markForbidden(c,unit){
+  const dryBrush=window.QiArt.brush(),smallBrush=window.QiArt.brush(true);
+  function markForbidden(c){
     if(!forbidden.size)return;
-    c.save();c.lineCap="round";
+    // Use the board basis. Leave the plant and the centre of an eye unobscured.
+    const beds=gardenAir();
     for(const p of forbidden.keys()){
-      const [x,y]=project(xOf(p),.027,zOf(p));
-      const blocked=rejected?.p===p;
-      const active=blocked||p===hoverPlace;
+      const u=xOf(p),v=zOf(p);
+      const [x,y]=project(u,.032,v),[rx,ry]=project(u+.5,.032,v),[fx,fy]=project(u,.032,v+.5);
+      const width=2*Math.max(Math.hypot(rx-x,ry-y),Math.hypot(fx-x,fy-y));
+      const half=width*.5;
+      const tilt=Math.max(.56,Math.sin(pitch));
+      const under=beds.includes(p);
+      const blocked=rejected?.p===p,active=blocked||p===hoverPlace;
       const t=blocked?clamp((performance.now()-rejected.start)/310):1;
-      const r=clamp(unit*.198,6,15)*(active?1.22:1)*(1-.23*Math.sin(pi*t)*Math.sin(tau*t));
+      const size=clamp(width*(under ? .52 : .69),under?16:19,64)*(active?1.15:1);
+      const brush=size<26?smallBrush:dryBrush;
+      c.save();
+      c.translate(x,y+(under?width*.36*tilt:0));
+      c.transform((rx-x)/half,(ry-y)/half,(fx-x)/half,(fy-y)/half,0,0);
+      c.rotate(under?-.21:-.57);
+      if(size<26)c.scale(1,1.24);
       if(blocked){
-        c.beginPath();c.arc(x,y,r*(1.25+.93*ease(t)),0,tau);
-        c.strokeStyle="#ffad7e";c.lineWidth=2;c.globalAlpha=1-t;c.stroke();c.globalAlpha=1;
+        const spread=size*(1+.69*ease(t));
+        c.globalAlpha=.53*(1-t);
+        c.drawImage(brush,-spread/2,-spread*.65,spread,spread*1.3);
+        c.globalAlpha=1;
       }
-      circle(c,x,y,r+1.45,"#461716");
-      circle(c,x,y,r+.48,"#ffdb9b");
-      circle(c,x,y,r-.53,active?"#e14324":"#b93121");
-      if(active){
-        c.lineWidth=1.3;c.strokeStyle="#ffe5a3";
-        c.beginPath();c.arc(x,y,r+3.1,-2.7,1.95);c.stroke();
-      }
-      const w=Math.max(1.35,r*.187),d=.455*r;
-      c.strokeStyle="#fff3d8";c.lineWidth=w;
-      c.beginPath();c.arc(x,y,.658*r,0,tau);c.stroke();
-      stroke(c,x-d,y-d,x+d,y+d,"#fff3d8",w);
+      c.drawImage(brush,-size/2,-size/2,size,size);
+      c.restore();
     }
-    c.restore();
   }
   function markLastStone(c,unit){
     if((manual&&!manual.landed)||!["play","review","demo","study"].includes(mode))return;
@@ -5325,7 +5169,7 @@
       markFlow(c,unit);
       if(!manual||manual.landed)markLiberties(c,unit);
     }
-    if(mode==="play")markForbidden(c,unit);
+    if(mode==="play")markForbidden(c);
     if(mode==="demo"&&Go.passed(steps))drawAreas(c,curves(0,.71,tour.clock.seconds-tour.countSince));
     if(counting()){
       drawAreas(c,shot?.settling?curves(0,.89,shot.progress):1);

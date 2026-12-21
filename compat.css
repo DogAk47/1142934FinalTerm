@@ -43,7 +43,9 @@ dialog:not([open]){display:none}
 #plain-go [data-point].W::before{background:radial-gradient(circle at 32% 26%,#fff,#fff8ed 48%,#beab87)}
 #plain-go [data-point].last::after{content:"";position:absolute;inset:38%;border:2px solid #e7793a;border-radius:50%}
 #plain-go [data-point].taken::before{opacity:.35}
-#plain-go [data-point].illegal{color:#952a17}
+#plain-go [data-point].illegal::before{content:"";position:absolute;inset:40% 18%;transform:rotate(-31deg);
+  background:linear-gradient(15deg,#776047,#222625 60%,#111e25);border-radius:45% 24%;
+  clip-path:polygon(0 72%,64% 9%,90% 0,86% 13%,100% 16%,95% 75%,63% 72%,16% 100%,48% 63%,3% 95%,26% 69%)}
 #plain-go [data-point].liberty{background:radial-gradient(circle,#0c7571 14%,transparent 17%);color:transparent}
 .simple-actions{display:flex;gap:10px;flex-wrap:wrap}
 .simple-actions button{min-height:44px;border:1px solid #efc98682;background:#0e3439;

@@ -26,7 +26,7 @@
           <p class="simple-hint" aria-live="polite"></p>
           <p class="simple-storage"></p>
           <details><summary>規則與操作</summary>
-            <p>黑先白後，棋子下在交叉點。相連棋串共用上下左右的氣，無氣就提走。禁止自殺及重現盤面。空點上的 × 表示禁著。開啟觀氣後可點棋子查看氣。</p>
+            <p>黑先白後，棋子下在交叉點。相連棋串共用上下左右的氣，無氣就提走。禁止自殺及重現盤面。斜墨痕標示禁著點，點一下可查看原因。開啟觀氣後可點棋子查看氣。</p>
             <p>雙方連續虛手後點選死棋。若有爭議，由主張死棋的一方先下。活子與空點相加，公氣平分，黑滿 43 子勝。</p>
           </details>
           <footer>此模式不需要音效、Canvas 或 3D 加速。</footer>
@@ -64,7 +64,7 @@
         const state=side?color(side)+"棋":blocked?"禁著 · "+blocked:air.includes(p)?"氣":"空點";
         b.title=p+" "+state;b.setAttribute("aria-label",b.title);
         b.className=side?"piece "+side:blocked?"illegal":air.includes(p)?"liberty":/^[CG][37]$|^E5$/.test(p)?"star":"";
-        b.textContent=blocked?"×":air.includes(p)?"·":"";
+        b.textContent=!blocked&&air.includes(p)?"·":"";
         if(phase==="count"&&dead.has(p))b.classList.add("taken");
         if(last===p&&side)b.classList.add("last");
         b.disabled=confirmation!==null||thinking()||!(phase==="play"||phase==="count"&&side||phase==="review"&&observe&&side);
