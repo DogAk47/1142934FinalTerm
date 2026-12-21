@@ -42,7 +42,15 @@ dialog:not([open]){display:none}
   background:radial-gradient(circle at 31% 25%,#535558,#171e25 38%,#000a0d 80%);box-shadow:0 3px 4px #341a0c77}
 #plain-go [data-point].W::before{background:radial-gradient(circle at 32% 26%,#fff,#fff8ed 48%,#beab87)}
 #plain-go [data-point].last::after{content:"";position:absolute;inset:38%;border:2px solid #e7793a;border-radius:50%}
-#plain-go [data-point].taken::before{opacity:.35}
+#plain-go .piece i{position:absolute;inset:10% 17%;background:linear-gradient(130deg,#ab7426,#ffde7e,#ab7426);
+  clip-path:polygon(28% 0,39% 30%,37% 46%,54% 59%,72% 45%,100% 43%,73% 52%,56% 65%,67% 97%,58% 100%,47% 61%,29% 48%,33% 30%,20% 2%)}
+#plain-go [data-point].leaf::after{content:"";position:absolute;inset:34% 16%;transform:rotate(-20deg);
+  border-radius:99% 0;background:linear-gradient(165deg,#ffde76 48%,#fff6c5 50%,#9f631b 61%);box-shadow:0 0 0 1px #352619,0 2px 3px #29372c}
+#plain-go [data-point].leaf.illegal::after{inset:13% 22% 62%}
+#plain-go [data-point].taken::before{opacity:.69}
+#plain-go [data-point].taken::after{content:"死";position:absolute;inset:22%;display:grid;place-items:center;
+  background:#243b3b;color:#fbe4a9;box-shadow:inset 0 0 0 1px currentColor;transform:rotate(-4deg);font:bold .89em/1 serif}
+#plain-go .taken.B::after{background:#eed7a6;color:#152e32}
 #plain-go [data-point].illegal::before{content:"";position:absolute;inset:40% 18%;transform:rotate(-31deg);
   background:linear-gradient(15deg,#776047,#222625 60%,#111e25);border-radius:45% 24%;
   clip-path:polygon(0 72%,64% 9%,90% 0,86% 13%,100% 16%,95% 75%,63% 72%,16% 100%,48% 63%,3% 95%,26% 69%)}

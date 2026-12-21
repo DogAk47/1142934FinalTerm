@@ -65,13 +65,14 @@
             float pearl=exp(-25.*d*d)*pulse;
             float wave=exp(-.99*abs(s-6.*recovery))*sin(3.14159*recovery);
             vec3 tint=mix(vec3(1.,.67,.185),vec3(.12,.94,.96),white);
-            tint=mix(tint,vec3(1.,.28,.048),pressure);
+            tint=mix(tint,vec3(.94,.754,.386),pressure);
             tint=mix(tint,vec3(.31,1.,.73),wave);
             vec3 ink=mix(vec3(.29,.12,.02),vec3(.01,.17,.235),white);
             vec3 col=mix(ink,tint,min(1.,thread+.6*silk+.4*pulse+.24*glow));
             col=mix(col,vec3(1.,1.,.86),min(1.,.39*thread+.92*pearl+wave));
             float a=min(1.,.72*glow+.35*silk+thread+.41*pulse*glow+.55*wave);
-            gl_FragColor=vec4(col,a*strength*envelope*(1.-smoothstep(.76,1.,abs(v))));
+            float taper=1.-pressure*.48;
+            gl_FragColor=vec4(col,a*strength*envelope*taper*(1.-smoothstep(.76*taper,taper,abs(v))));
           }`
       });
       mesh=new T.Mesh(shape,material);
@@ -105,8 +106,9 @@
     }
     function fallback(c,project,unit) {
       if(webgl||!edges.length||!uniforms.strength.value)return;
-      const tint=uniforms.pressure.value===1?"#ff7441":uniforms.white.value?"#64ffef":"#ffd478";
-      c.save();c.lineCap="round";c.globalAlpha=uniforms.strength.value;
+      const thin=uniforms.pressure.value===1;
+      const tint=thin?"#ecd190":uniforms.white.value?"#64ffef":"#ffd478";
+      c.save();c.lineCap="round";c.globalAlpha=uniforms.strength.value*(thin ? .55 : 1);
       for(const {from,to} of edges){
         const [x,y]=project(xOf(from),uniforms.crown.value,zOf(from));
         const [a,b]=project(xOf(to),uniforms.crown.value,zOf(to));

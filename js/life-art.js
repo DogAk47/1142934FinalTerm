@@ -1,4 +1,4 @@
-/* Atari fissures, miniature pines and lotuses, and the dry ink mark. */
+/* Kintsugi seams, miniature gardens and hand-painted board marks. */
 (function(root){
   "use strict";
   const tau=Math.PI*2;
@@ -10,40 +10,51 @@
     return image.getContext("2d");
   }
 
-  // The material reads the three colour channels as halo, opening and
-  // hot core. A second canvas reuses the paths in software rendering.
-  function fracture(T){
-    const path=new Path2D();
-    const veins=[
-      [117,142,85,121,68,126,53,100,37,97,10,68],
-      [68,126,51,145,30,142,8,158],
-      [117,142,136,112,127,88,152,58,144,34,159,2],
-      [127,88,103,79,98,60,62,34],
-      [136,112,167,118,184,96,217,88,236,61],
-      [184,96,191,73,203,64,204,34],
-      [117,142,141,167,164,166,185,208,213,223],
-      [164,166,187,153,206,168,247,159],
-      [117,142,98,175,106,196,85,216,86,251],
-      [98,175,74,171,59,191,26,202]
+  // Trace each side separately so the foil pinches and pools at the bends.
+  // These three masks are also used to paint the Canvas fallback.
+  function inlay(T){
+    const paths=[
+      [[54,9,3],[56,37,4],[66,50,3],[62,66,5.3],[69,79,3],[69,91,3.6],
+        [78,101,4],[82,121,5],[96,129,2.8],[102,145,2.2],[101,157,4.4],
+        [111,167,3],[117,183,5.7],[135,199,3.4],[139,210,4.2],[158,224,2.5],[163,254,3.8]],
+      [[102,158,3.9],[122,152,2.4],[131,153,2.9],[144,145,1.8],[150,144,2],
+        [164,131,4.1],[174,134,3.6],[184,129,1.9],[193,119,3],[214,115,2.8],[227,103,1.8],[255,98,3.6]],
+      [[68,78,2],[54,85,1],[49,95,1.9],[33,103,1.3],[28,114,1],[9,121,.2]],
+      [[193,119,2.2],[195,108,1.4],[193,98,1.65],[199,83,.7],[195,74,0]]
     ];
-    for(const line of veins){
-      path.moveTo(line[0],line[1]);
-      for(let j=2;j<line.length;j+=2)path.lineTo(line[j],line[j+1]);
+    function trace(extra,scale,shift){
+      const shape=new Path2D();
+      for(const points of paths){
+        const back=[];
+        for(let i=0;i<points.length;i++){
+          const [x,y,w]=points[i],a=points[i-1]||points[i],b=points[i+1]||points[i];
+          const dx=b[1]-a[1],dy=a[0]-b[0],len=Math.hypot(dx,dy);
+          const radius=w*scale+extra*Math.min(w*.54,1);
+          const left=(w*shift+radius)/len,right=(w*shift-radius)/len;
+          if(i)shape.lineTo(x+dx*left,y+dy*left);
+          else shape.moveTo(x+dx*left,y+dy*left);
+          back.push([x+dx*right,y+dy*right]);
+        }
+        for(const [x,y] of back.reverse())shape.lineTo(x,y);
+        shape.closePath();
+      }
+      return shape;
     }
-    const c=sheet(256),fallback=sheet(256);
-    for(const ctx of [c,fallback]){
+    const bed=trace(2.21,1,0),leaf=trace(0,1,0),lip=trace(0,.25,.53);
+    const c=sheet(256),flat=sheet(256);
+    const foil=flat.createLinearGradient(84,0,151,238);
+    for(const [n,tint] of [[0,"#94612b"],[.23,"#ffec9e"],[.46,"#ce9036"],[.76,"#ffe99c"],[1,"#9c622a"]]){
+      foil.addColorStop(n,tint);
+    }
+    for(const ctx of [c,flat]){
       ctx.beginPath();ctx.arc(128,128,124,0,tau);ctx.clip();
-      ctx.lineCap="round";ctx.lineJoin="round";
       const gpu=ctx===c;
       if(gpu)ctx.globalCompositeOperation="lighter";
-      ctx.strokeStyle=gpu?"#f00":"#ff692c";
-      ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=16;ctx.lineWidth=10;ctx.stroke(path);
-      ctx.shadowBlur=0;
-      ctx.strokeStyle=gpu?"#0f0":"#491315";ctx.lineWidth=9.1;ctx.stroke(path);
-      ctx.strokeStyle=gpu?"#00f":"#ffb34b";ctx.lineWidth=4.5;ctx.stroke(path);
+      ctx.fillStyle=gpu?"#f00":"#483420";ctx.fill(bed);
+      ctx.fillStyle=gpu?"#0f0":foil;ctx.fill(leaf);
+      ctx.fillStyle=gpu?"#00f":"#fff1ae";ctx.fill(lip);
     }
-    const texture=new T.CanvasTexture(c.canvas);
-    return {texture,fallback:fallback.canvas};
+    return {texture:new T.CanvasTexture(c.canvas),fallback:flat.canvas};
   }
 
   // One hand-shaped spray of needles, shared by every branch and the 2D renderer.
@@ -471,5 +482,57 @@
     }
     return c.canvas;
   }
-  root.QiArt={fracture,garden,brush};
+  // A single willow leaf on the water. The bent midrib separates two
+  // differently lit planes and is still legible on a phone.
+  function leaf(){
+    const c=sheet(160);
+    const edge=new Path2D("M23 99 C38 51 70 32 112 42 Q135 46 153 32 Q132 48 123 66 C103 106 66 118 23 99Z");
+    const spine=new Path2D("M7 116 Q23 104 40 91 C70 67 106 81 148 36");
+    c.lineCap="round";c.lineJoin="round";
+    c.shadowColor="#041617";c.shadowBlur=7;c.shadowOffsetY=5;
+    c.strokeStyle="#142321";c.lineWidth=10;c.stroke(spine);c.stroke(edge);
+    c.shadowColor="transparent";
+    const shade=c.createLinearGradient(20,115,132,34);
+    shade.addColorStop(0,"#c08326");shade.addColorStop(.38,"#f5c54f");
+    shade.addColorStop(.8,"#ffdf75");shade.addColorStop(1,"#ffffce");
+    c.strokeStyle="#fff3b5";c.lineWidth=4;c.stroke(edge);c.fillStyle=shade;c.fill(edge);
+    c.save();c.clip(edge);
+    c.beginPath();c.moveTo(19,103);c.bezierCurveTo(74,62,104,83,151,34);
+    c.lineTo(137,119);c.lineTo(18,115);c.fillStyle="#975012b8";c.fill();
+    for(let i=0;i<10;i++){
+      const x=28+10*i,y=101-5.49*i+Math.sin(.57*i)*-5;
+      c.lineWidth=i%2?1.9:1.1;
+      c.strokeStyle=i%2?"#fff7afaa":"#a45e226f";
+      c.beginPath();c.moveTo(x+10,y-45);c.quadraticCurveTo(x+3,y-14,x,y);
+      c.quadraticCurveTo(x+5,y+3,x+33,y+7);c.stroke();
+    }
+    c.restore();
+    c.strokeStyle="#774218";c.lineWidth=6.2;c.stroke(spine);
+    c.translate(0,-2);c.strokeStyle="#fff9c8";c.lineWidth=4;c.stroke(spine);
+    return c.canvas;
+  }
+
+  // A cut 死 seal. Draw the strokes once without depending on installed fonts.
+  function seal(white){
+    const c=sheet(128);
+    const block=new Path2D("M9 8 L48 6 56 8 114 7 Q121 8 120 17 L122 79 120 85 121 114 Q120 122 110 121 L69 120 63 122 11 120 Q6 120 7 108 L8 48 6 36Z");
+    const glyph=new Path2D("M22 28 Q63 27 105 26 M48 28 Q44 49 22 67 M39 49 L61 48 Q57 83 25 103 M34 66 L48 79 M75 40 L74 90 Q73 101 84 101 L99 101 Q107 100 107 84 M101 48 Q91 61 75 67");
+    const ink=c.createLinearGradient(14,4,90,118);
+    ink.addColorStop(0,white?"#305556":"#fff0bf");
+    ink.addColorStop(.55,white?"#142e32":"#e7c98e");
+    ink.addColorStop(1,white?"#192e2c":"#f5e8c2");
+    c.strokeStyle=white?"#f6dfab":"#16282a";c.lineWidth=6;c.stroke(block);
+    c.fillStyle=ink;c.fill(block);
+    c.strokeStyle=white?"#ffe9b1":"#172a2b";
+    c.lineJoin="round";c.lineCap="square";c.lineWidth=10.2;c.stroke(glyph);
+    c.lineWidth=3.3;c.strokeRect(14,14,100,100);
+    c.globalCompositeOperation="destination-out";
+    for(let j=1;j<=112;j++){
+      const x=(j*47)%113+7,y=(j*j*19)%109+9;
+      c.globalAlpha=j%6 ? .28 : .74;
+      c.fillRect(x,y,1+j%4,1+j%3);
+    }
+    return c.canvas;
+  }
+  root.QiArt={inlay,garden,brush,leaf,seal};
 })(globalThis);

@@ -309,7 +309,8 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
 .turn .pearl{width:27px;height:25px}
 .title,.out-note,.scene{color:var(--foil);font:clamp(18px,2.1vw,24px)/1.3 var(--kai);letter-spacing:.08em}
 .detail{color:#d6e2d9;font:13px/1.42 var(--body);margin-top:2px}
-.turn[data-event=danger] .title,.turn[data-event=dead] .title{color:#ffb693}
+.turn[data-event=danger] .title{color:#ffe09b}
+.turn[data-event=dead] .title{color:#d2ded1}
 .turn[data-event=alive] .title{color:var(--jade)}
 .turn.thinking .pearl{animation:stone-glow 1.07s infinite}
 .scene span{margin-left:1.1em;color:#c6d8d3;font:14px var(--song);letter-spacing:.1em}

@@ -1240,13 +1240,15 @@
     c.rotate(-yaw*.5);c.scale(1,.52);
     haze(c,(-.44+.36*Math.sin(yaw))*r,-.92*r,.52*r,.42*r,side==="W"?"#fffef870":"#ebf6ff76");
     c.restore();
-    if(selectedHere||strengthTexels[at+2]){
+    if(counting()&&dead.has(p)){
+      c.beginPath();c.arc(0,0,r*.986,0,tau);
+      c.fillStyle=side==="W"?"#8c9c99af":"#586664a8";c.fill();
+    }else if(strengthTexels[at+2]){
+      c.rotate(at*.47);
+      c.drawImage(seams.fallback,-r,-r,r*2,r*2);
+    }else if(selectedHere){
       c.lineWidth=Math.max(.87,r*.038);c.beginPath();c.arc(0,0,r,0,tau);
-      c.strokeStyle=strengthTexels[at+2]?"#ffb35d":"#b3fff4";c.stroke();
-    }
-    if(strengthTexels[at+2]){
-      c.rotate(at*.47);c.globalAlpha=.88+.11*Math.sin(time.value*5);
-      c.drawImage(fissures.fallback,-r,-r,r*2,r*2);
+      c.strokeStyle="#b3fff4";c.stroke();
     }
     c.restore();
   }
@@ -1320,7 +1322,7 @@
   const lastPlace={value:new T.Vector2(50,50)},startle={value:-100},shatterAt={value:-100},thinAir={value:0};
   const profileHeight={value:1};
   const strengthTexels=new Uint8Array(9*9*4);
-  const fissures=window.QiArt.fracture(T),fractureAt={value:-100};
+  const seams=window.QiArt.inlay(T),seamAt={value:-100},assessing={value:0};
   let previousInlay=null;
   const strengthMap=new T.DataTexture(strengthTexels,9,9,T.RGBAFormat);
   const byQi={value:1},adjusted={value:-100},scaleOfView={value:0};
@@ -1328,10 +1330,14 @@
   const pairCenter={x:.5,z:0,fromX:.5,fromZ:0,toX:.5,toZ:0,at:-10};
   const idxOf=p=>4*((zOf(p)+4)*9+xOf(p)+4);
   function updateInlayField(){
+    // Counting has no atari overlays, so the same channel can mark matte stones.
     const newPosition=previousInlay!==activeBoard;
+    const inCount=counting(),changedPhase=Boolean(assessing.value)!==inCount;
+    const showAtari=attentive&&!inCount&&mode!=="ending"&&mode!=="result";
+    assessing.value=+inCount;
     if(newPosition){
       previousInlay=activeBoard;
-      fractureAt.value=allowMotion&&manual?manual.start*.001+manual.drop:-100;
+      seamAt.value=allowMotion&&manual?manual.start*.001+manual.drop:-100;
     }
     const visited=new Set();
     let best=Infinity,focusX=.5,focusZ=0;
@@ -1344,10 +1350,10 @@
           const i=idxOf(s);
           strengthTexels[i+1]=!attentive||!allowMotion||!initialized?intensity:strengthTexels[i]||intensity;
           strengthTexels[i]=selected&&group.stones.includes(selected)?255:intensity;
-          const danger=attentive&&air===1&&!counting()&&!["ending","result"].includes(mode)?255:0;
+          const mark=inCount?dead.has(s):showAtari&&air===1;
           if(newPosition)strengthTexels[i+3]=strengthTexels[i+2];
-          strengthTexels[i+2]=danger;
-          if(!attentive||!manual&&!newPosition)strengthTexels[i+3]=danger;
+          strengthTexels[i+2]=mark?255:0;
+          if(changedPhase||inCount||!attentive||!manual&&!newPosition)strengthTexels[i+3]=strengthTexels[i+2];
         }
       }
       const x=xOf(p)+.5,z=zOf(p),right=point(xOf(p)+5,4+z);
@@ -1359,7 +1365,7 @@
     for(let i=0;i<81;i++)if(!activeBoard[point(i%9,Math.floor(i/9))]){
       const j=i*4,former=manual?.move.removed.includes(point(i%9,Math.floor(i/9)));
       strengthTexels[j]=strengthTexels[j+1]=former?255:0;
-      strengthTexels[j+2]=strengthTexels[j+3]=former?255:0;
+      strengthTexels[j+2]=strengthTexels[j+3]=former&&attentive?255:0;
     }
     adjusted.value=allowMotion&&initialized?performance.now()*.001:-100;
     strengthMap.needsUpdate=true;reflectPosition();
@@ -1370,8 +1376,8 @@
     }
   }
   const stoneShader=`
-    uniform sampler2D ornament,marble,pressureField,faultMap;
-    uniform float byQi,transitionTime,viewPower,fractureAt,showThreat;
+    uniform sampler2D ornament,marble,pressureField,seamMap;
+    uniform float byQi,transitionTime,viewPower,seamAt,showThreat,assessing;
     uniform float white,heat,finishKind,metal,showInk,gloss,clock,rested,breakTime,atari;
     uniform vec2 lastPos;
     uniform vec3 glow;
@@ -1409,9 +1415,9 @@
       float etch=clamp(heat*1.46,0.,1.);
       vec4 field=texture2D(pressureField,(loc+4.5)/9.);
       float level=mix(field.g,field.r,smoothstep(0.,.38,clock-transitionTime));
-      float wound=showThreat*mix(field.a,field.b,smoothstep(.0,.115,clock-fractureAt-.081*r));
-      float alert=max(etch*atari,wound);
-      float pulse=alert*(.5+.5*sin(4.25*clock));
+      float marked=showThreat*assessing*field.b;
+      float repair=showThreat*(1.-assessing)*mix(field.a,field.b,smoothstep(0.,.22,clock-seamAt-.085*r));
+      float alert=max(etch*atari,repair);
       float split=clock-breakTime;
       float flash=step(0.,split)*(1.-smoothstep(.048,.285,split))*etch;
       float engaged=max(level,max(etch*.08,jump));
@@ -1465,24 +1471,29 @@
       reflection+=vec3(.67,.88,1.)*(.29*flood+.38*shell);
       polish(paint,p,n,e,R,roll,radius,up,fres,1.-closer,read,alert);
       paint+=reflection*gloss*satin*(1.-.63*white);
-      paint+=glow*heat*(.012+F*.44);
-      paint+=vec3(1.,.61,.235)*lineBand(radius-.922,.004,.018)*up*(.19*alert+.71*pulse);
-      paint+=gold*hot*pulse*.21;
-      paint+=jade*vec3(.28,.66,.66)*pulse*edge*.25;
+      paint+=glow*heat*(.012+F*.44)*(1.-.79*alert);
       paint+=mix(vec3(1.,.78,.33),vec3(1.,.66,.33),white)*(gold*.88+wire*.54+.062)*jump;
       paint+=hot*lineBand(radius-age*1.88,.012,.114)*jump*.29;
       paint+=vec3(1.,.754,.37)*flash*(gold*1.6+wire+.18);
-      if(wound>.001){
-        float angle2=roll*6.28;
-        vec2 cracks=mat2(cos(angle2),sin(angle2),-sin(angle2),cos(angle2))*p;
-        vec3 seam=texture2D(faultMap,.5+.5*cracks).rgb;
-        float intensity=up*wound,beat=.54+.46*sin(5.43*clock+roll*.17);
-        paint=mix(paint,mix(base,paint,.47),intensity*.77);
-        paint+=vec3(.65,.083,.012)*intensity*(.25+.27*beat)*seam.r;
-        paint=mix(paint,vec3(.22,.024,.016),intensity*min(1.,1.56*seam.g));
-        vec3 coal=mix(vec3(1.,.49,.063),vec3(.94,.178,.028),white);
-        paint=mix(paint,coal+vec3(.21,.32,.081)*beat,intensity*min(1.,1.7*seam.b));
-        paint=mix(paint,vec3(1.,.28,.07),intensity*lineBand(r-.935,.035,pupil)*(.62+.36*beat));
+      if(repair>.001){
+        // A recessed lacquer bed, burnished foil and a narrow raised lip.
+        float spin=roll*6.28318;
+        vec2 tile=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*p;
+        vec3 seam=texture2D(seamMap,.5+vec2(.5,-.5)*tile).rgb;
+        float strength=up*repair;
+        float fineLine=smoothstep(.032,.079,pupil);
+        float glimmer=.5+.5*sin(tile.y*9.+tile.x*3.+1.76*clock+spin);
+        vec3 foil=mix(vec3(.72,.45,.16),vec3(1.,.86,.48),
+                      clamp(.45*glimmer+.42*fine.g+.43*inc,0.,1.));
+        paint=mix(paint,mix(base,paint,.76),strength);
+        vec3 lacquer=mix(vec3(.16,.105,.047),vec3(.34,.218,.1),fine.r);
+        paint=mix(paint,lacquer,strength*min(1.,(1.1+.66*fineLine)*seam.r));
+        paint=mix(paint,foil,strength*min(1.,(1.06+.84*fineLine)*seam.g));
+        paint+=strength*vec3(.27,.31,.39)*seam.b*(.64+.8*glimmer);
+      }
+      if(marked>.001){
+        vec3 stone=mix(vec3(.20,.25,.25),vec3(.57,.64,.63),white);
+        paint=mix(paint,stone*(.76+.20*inc+.11*fine.r),.76*marked);
       }
       gl_FragColor=vec4(paint,1.);
       #ifdef ON_TABLE
@@ -1497,7 +1508,7 @@
        heat:{value:0},glow:{value:new T.Color(0x49e9dd)},white:{value:white?1:0},
        daylight,mineralAtlas,marble:{value:noiseMap},ornament:{value:stones(finish)[white?"W":"B"].col},
        pressureField:{value:strengthMap},byQi,transitionTime:adjusted,viewPower:scaleOfView,
-       faultMap:{value:fissures.texture},fractureAt,showThreat:{value:1},
+       seamMap:{value:seams.texture},seamAt,assessing,showThreat:{value:1},
        metal:goldWire,gloss:sheen,showInk:detailInk,clock:time,finishKind:finishID,
        lastPos:lastPlace,rested:startle,breakTime:shatterAt,atari:thinAir,depthScale:profileHeight
       },vertexShader:`varying vec3 vn,ve,local;
@@ -3174,13 +3185,13 @@
     const shown=breathing&&(sustained||!manual||manual.landed);
     streams.update(shown?selectedGroup:null,selectedPoint,t,insight.value*scale,relief,.398*profileHeight.value);
     libertyGarden.update(air,white,alive,t,scale,dry,rush,allowMotion,bloomAt);
-    const tint=weak?0xff5732:rush>.18?0x78ffbd:white?0x85fff6:0xffbb4c;
+    const tint=weak?0xd8b975:rush>.18?0x78ffbd:white?0x85fff6:0xffbb4c;
     for(const m of Object.values(litStones)){
       m.uniforms.heat.value=(.56+.14*Math.sin(2.43*t))*scale;
       m.uniforms.glow.value.setHex(tint);
     }
     accents.color.setHex(tint);
-    accents.opacity=scale*(weak ? .17+.09*Math.sin(t*5.43) : .48+.12*Math.sin(t*2.3));
+    accents.opacity=scale*(weak ? .08 : .48+.12*Math.sin(t*2.3));
     for(const mist of lowMist)mist.quaternion.copy(cam.quaternion);
     foamMist.color.setRGB(.77+.23*light.dusk,.96-.23*light.dusk,1-.49*light.dusk);
     for(const {puff,x,i} of plumes){
@@ -4595,6 +4606,7 @@
   const toPlay=()=>Go.turn(steps);
   const playable=()=>!recovering&&programs.ready.board&&["play","review","count","study"].includes(mode)&&settings.hidden;
   let studyName="danger",recommendation=new Set(),analysis=Life.inspect({});
+  const lastAir=new Set();
   const counting=()=>mode==="count"||mode==="study"&&studyName==="count";
   function assess(useSuggestion){
     recommendation=Life.suggest(Go.position(steps)).dead;
@@ -4707,6 +4719,8 @@
     activeBoard=resolved?score.board:Go.position(steps);
     forbidden=mode==="play"&&!manual&&!computerTurn()?Go.forbiddenPoints(steps):new Map();
     analysis=Life.inspect(activeBoard);
+    lastAir.clear();
+    if(attentive&&!counting()&&!resolved)for(const g of analysis.atari)lastAir.add(g.air[0]);
     const changes=attentive&&last?.p&&!counting()&&!resolved?Life.changes(steps.at(-2)?.board||{},activeBoard):null;
     const lives=changes?.born.find(g=>g.side===last.side);
     const danger=changes?.threatened.find(g=>g.side!==last.side)||changes?.threatened[0];
@@ -4769,14 +4783,14 @@
       const liberty=selectedGroup.air[0];
       detail=sideName(activeSide)+"棋被叫吃 · 最後一氣 "+liberty;
       if(mode==="study"&&studyName==="danger"){
-        title="白棋被叫吃 · 只剩一氣";detail="點橙圈 "+liberty+"，救出三顆白子";
+        title="白棋被叫吃 · 只剩一氣";detail="點金葉所在的 "+liberty+"，救出三顆白子";
       }
     }else if(saved&&selectedGroup===saved&&mode!=="study"&&!manual?.meal){
       notice.dataset.event="alive";
       detail=sideName(saved.side)+"棋脫險 · "+saved.stones.length+" 子共 "+saved.air.length+" 氣";
     }else if(mode==="study"&&studyName==="danger"&&!selected&&selectedGroup){
       title="白棋脫險 · "+selectedGroup.air.length+" 氣";
-      detail="C5 連回三子，裂紋消退";
+      detail="C5 連回三子，金繕細紋消退";
     }
     get(".tally").hidden=!counting();
     if(counting()){
@@ -4785,12 +4799,12 @@
       get(".suggest").disabled=!changed;
       notice.dataset.event=dead.size?"dead":"";
       title=changed?"已改判 · 移除 "+dead.size+" 子":dead.size?"建議移除 "+dead.size+" 顆死子":"未找到明確死子";
-      detail=dead.size?"紅叉為死子 · 點棋串可修改":"請確認死活，點棋串可標記";
+      detail=dead.size?"「死」印標出待移除的棋子 · 點棋串可修改":"請確認死活，點棋串可標記";
       if(attentive&&analysis.living.length){
         const markedLive=analysis.living.some(g=>dead.has(g.stones[0]));
         detail=markedLive?"標記包含雙眼活棋，請再次確認":"雙眼活棋 "+analysis.living.length+" 串 · 點棋串可修改";
       }
-      if(mode==="study")detail=dead.has("E5")?"點 E5，保留整串並比較分數":"點棋串可改判，重播可還原";
+      if(mode==="study")detail=dead.has("E5")?"點 E5 的「死」印，保留整串並比較分數":"點棋串可改判，重播可還原";
       if(mode==="count"){
         get(".confirm span").textContent=computer?"確認終局":sideName(toPlay())+"方確認";
         get(".confirm").disabled=!!computer&&changed;
@@ -5078,28 +5092,27 @@
     c.restore();
     streams.fallback(c,project,unit);
   }
+  const lastLeaf=window.QiArt.leaf();
+  const seals={B:window.QiArt.seal(false),W:window.QiArt.seal(true)};
   function markLiberties(c,unit){
-    const t=time.value,marked=new Set();
+    const t=time.value,beds=gardenAir();
     c.save();
-    for(const g of analysis.atari){
-      const p=g.air[0];
-      if(marked.has(p)||!p)continue;
-      marked.add(p);
-      const [x,y]=project(xOf(p),.045,zOf(p));
-      const beat=.5+.5*Math.cos(t*5.43);
-      c.save();c.translate(x,y);c.scale(1,Math.max(.57,Math.sin(pitch)));
-      const r=unit*(.39+.029*beat);
-      c.lineCap="round";
-      c.strokeStyle="#42150e";c.lineWidth=Math.max(3,.096*unit);
-      c.beginPath();c.arc(0,0,r,0,tau);c.stroke();
-      c.strokeStyle="#ff783e";c.lineWidth=Math.max(1.85,.055*unit);c.stroke();
-      c.rotate(t*.51);
-      for(let j=0;j<4;j++){
-        c.rotate(pi*.5);c.fillStyle="#ffe9a6";c.strokeStyle="#6c2411";c.lineWidth=1;
-        const a=r*.89;
-        c.beginPath();c.moveTo(a-r*.28,0);c.lineTo(a+r*.13,r*.137);
-        c.lineTo(a+r*.13,-r*.137);c.closePath();c.stroke();c.fill();
-      }
+    for(const p of lastAir){
+      const u=xOf(p),v=zOf(p),[x,y]=project(u,.043,v);
+      const [rx,ry]=project(u+.5,.043,v),[fx,fy]=project(u,.043,v+.5);
+      const width=2*Math.max(Math.hypot(rx-x,ry-y),Math.hypot(fx-x,fy-y));
+      const tilt=Math.max(.54,Math.sin(pitch));
+      const planted=beds.includes(p),blocked=forbidden.has(p);
+      const wave=allowMotion?Math.sin(1.79*t+u*.73+v):0;
+      // Keep the stem within the hit area. A ko may share a leaf, a tree
+      // and a prohibition, which always gets the foreground.
+      const size=width*(planted ? (blocked ? .5 : .63) : .81);
+      c.save();c.translate(x,y);c.scale(1,tilt);
+      if(planted)c.translate(width*(blocked ? .293 : .146),width*(blocked ? -.043 : .218));
+      else if(blocked)c.translate(0,-width*.098);
+      c.translate(0,width*.018*wave);c.rotate((blocked&&planted?-.65:.055)+wave*.068);
+      c.scale(1,1+.32*(1-tilt));
+      c.drawImage(lastLeaf,-size*.5,-size*.5,size,size);
       c.restore();
     }
     if(selectedGroup?.alive&&allowMotion){
@@ -5127,7 +5140,7 @@
       const width=2*Math.max(Math.hypot(rx-x,ry-y),Math.hypot(fx-x,fy-y));
       const half=width*.5;
       const tilt=Math.max(.56,Math.sin(pitch));
-      const under=beds.includes(p);
+      const under=beds.includes(p)||lastAir.has(p);
       const blocked=rejected?.p===p,active=blocked||p===hoverPlace;
       const t=blocked?clamp((performance.now()-rejected.start)/310):1;
       const size=clamp(width*(under ? .52 : .69),under?16:19,64)*(active?1.15:1);
@@ -5183,11 +5196,13 @@
         }
       }
       for(const s of dead){
-        const [x,y]=project(xOf(s),.38,zOf(s)),r=unit*.235;
-        for(const slope of [-1,1]){
-          stroke(c,x-r,y-r*slope,x+r,y+r*slope,"#330c0b",5);
-          stroke(c,x-r,y-r*slope,x+r,y+r*slope,"#ff7255",2.6);
-        }
+        const u=xOf(s),v=zOf(s),h=.38*profileHeight.value;
+        const [x,y]=project(u,h,v),[a,b]=project(u+.45,h,v),[d,e]=project(u,h,v+.45);
+        const size=clamp(Math.max(Math.hypot(a-x,b-y),Math.hypot(d-x,e-y))*1.32,15,104);
+        c.save();c.translate(x,y);c.scale(1,Math.max(.78,Math.sin(pitch)));
+        c.rotate(-.066+.044*Math.sin(13*u+v));
+        c.drawImage(seals[activeBoard[s]],-size*.5,-size*.5,size,size);
+        c.restore();
       }
     }else markLastStone(c,unit);
     c.restore();
