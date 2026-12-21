@@ -2330,7 +2330,7 @@
       if(!pool.center||!allowMotion)pool.center=best&&{...best};
     }
   }
-  function driftEddies(dt){
+  function driftEddies(dt,opacity){
     const key=gardenAir().map(p=>[xOf(p),zOf(p)]).join("|");
     if(key!==eddySelection)selectEddies();
     for(const pool of pools){
@@ -2348,7 +2348,7 @@
       const roomToTurn=Math.max(0,reach(pos.x,pos.z)-.058);
       portal.scale.setScalar(Math.min(size,roomToTurn*1.31)*(1-.29*pool.jump));
       const hover=hoverPlace&&Math.hypot(xOf(hoverPlace)-pos.x,zOf(hoverPlace)-pos.z)<.9;
-      pool.fade.value=focus*(1.-pool.jump)*(hover?.17:1)*curves(.21,.394,roomToTurn);
+      pool.fade.value=opacity*focus*(1.-pool.jump)*(hover?.17:1)*curves(.21,.394,roomToTurn);
       portal.visible=pool.fade.value>.035;
     }
   }
@@ -2402,7 +2402,8 @@
     const dt=previousTick<0?0:clamp((now-previousTick)*.001,0,.105);
     previousTick=now;
     if(allowMotion)auraClock.value+=dt*art.speed/100;
-    if(["play","study","review","demo","count"].includes(mode))giltPower.value=attentive?art.opacity*.01*insight.value:0;
+    const onBoard=["play","study","review","demo","count"].includes(mode);
+    if(onBoard)giltPower.value=attentive?art.opacity*.01*insight.value:0;
     auraWidth.value=art.width*.01;auraFog.value=art.fog*.01;
     const ratio=changeRate.value;
     refreshBeds();
@@ -2415,7 +2416,8 @@
       selectEddies();
     }
     if(gl)emitGlints(auraClock.value);
-    driftEddies(dt);
+    // Keep the taiji marks behind liberty hints without dimming the currents.
+    driftEddies(dt,onBoard ? .24 : 1);
   }
   function drawCurrentsOnCanvas(c){
     const t=auraClock.value;
