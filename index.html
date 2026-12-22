@@ -173,6 +173,12 @@
       </svg>
     </div>
   </div>
+  <aside class="guide" aria-label="開局引導" hidden>
+    <div class="guide-body" role="status"><i aria-hidden="true">引</i><b></b><p></p></div>
+    <div class="guide-actions">
+      <button type="button" class="guide-skip">不再提示</button><button type="button" class="guide-next">知道了</button>
+    </div>
+  </aside>
   <dialog class="archive" aria-labelledby="archive-title">
     <header>
       <button class="archive-back" aria-label="返回棋譜列表"><i data-icon="back"></i></button>
@@ -262,7 +268,8 @@
           <div class="row render-mode">
             <span class="webgl-note">目前使用 3D 畫面</span>
             <button class="use-canvas" type="button">本次改用 2D</button>
-            <span class="canvas-note">目前使用 2D 畫面，重新開啟遊戲可再嘗試 3D。</span>
+            <span class="canvas-note">目前使用 2D 畫面。</span>
+            <button class="use-webgl" type="button">改用 3D</button>
           </div>
         </section>
         <section data-page="rules" hidden>
@@ -271,7 +278,8 @@
           <h3>落子與禁著</h3>
           <p>空盤黑先，雙方輪流在空交叉點落子，落子後不能移動或悔棋。先提掉對方無氣的棋，再檢查己方是否有氣。禁止自殺、立即回提劫及其他全局同形。斜墨痕標示禁著點，點一下可查看原因，不會落子。</p>
           <h3>觀氣與提子</h3>
-          <p>上下左右相連的同色棋共用氣。按「觀氣」再點棋子，黑棋的氣長松，白棋的氣開蓮。棋面出現金繕細紋代表被叫吃，金葉標出最後一氣。金葉和禁著墨痕可以同時出現。氣盡時提子。兩個獨立真眼能讓棋串存活。</p>
+          <p>上下左右相連的同色棋共用氣。「觀氣」開啟時，剛落下的棋串會顯出氣，黑棋的氣長松，白棋的氣開蓮。點其他棋子可查看該串，按「觀氣」可關閉。棋面出現金繕細紋代表被叫吃，金葉標出最後一氣。金葉和禁著墨痕可以同時出現。氣盡時提子。兩個獨立真眼能讓棋串存活。</p>
+          <p>棋盤上流動的光帶是黑白勢力的大致交界，金黑色偏黑方，青白色偏白方。繞成一圈代表一小塊被包住的勢力。光帶與太極圖案只供參考，不影響落子和數子。</p>
           <h3>虛手、認輸與死活</h3>
           <p>虛手即停一手。對方可繼續下，或也虛手進入數子。任一方認輸，由對方中盤勝。「死」印標出建議移除的棋子，點棋串可改判。雙人對弈由雙方依序確認。若與對手或電腦判定不同，選「爭議續弈」，由主張死棋的一方先下，實戰解決。</p>
           <h3>計算勝負</h3>
@@ -279,6 +287,7 @@
           <h3>操作方式</h3>
           <p>拖曳旋轉，滾輪或雙指縮放，按重置視角回到斜視。手機可輕點落子，或按住後滑動瞄準，放開落子。移出棋盤再放開可取消。按 Esc 暫停或退出沉浸模式。</p>
           <p>實戰結束後，可從主選單「藏棋閣」復盤、重播終局、下載棋譜與紀念圖。</p>
+          <div class="row"><button type="button" class="guide-again"><i data-icon="leaf"></i>重看開局引導</button></div>
           <p class="rule-links"><a href="https://www.weiqi.org.tw/Weiqi/Bulletin/BulletinDetail?pmBType=5" target="_blank" rel="noopener noreferrer">協會棋規 ↗</a>　<a href="https://tngo.webnode.tw/" target="_blank" rel="noopener noreferrer">臺南市長盃規程 ↗</a></p>
         </section>
       </div>
@@ -356,6 +365,7 @@
 <script src="js/shell.js"></script>
 <script src="js/archive.js"></script>
 <script src="js/interaction.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/preparation.js"></script>
 <script src="js/rendering.js"></script>
 <script src="js/basic.js"></script>

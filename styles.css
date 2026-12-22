@@ -93,7 +93,7 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
 
 /* Title scene. The camera sets the koi and lettering together to the right. */
 :is([data-mode=home],[data-mode=setup]) .transport{
-  position:absolute;top:clamp(12px,3vh,33px);right:var(--inset);background:none;min-height:0;padding:0}
+  position:absolute;top:clamp(12px,3vh,33px);right:var(--inset);background:none;box-shadow:none;min-height:0;padding:0}
 :is([data-mode=home],[data-mode=setup]) .qi-progress{display:none}
 :is([data-mode=home],[data-mode=setup]) .tools{gap:11px}
 :is([data-mode=home],[data-mode=setup]) .tools button,.show-ui{
@@ -221,6 +221,22 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
 @keyframes gold-thread{from{transform:translateX(-162.56%)}to{transform:translateX(162.56%)}}
 @keyframes stone-glow{0%,100%{box-shadow:0 0 0 1px #e9c17780}50%{box-shadow:0 0 0 2px #f2c67577,0 0 16px #ffdc91a3}}
 .magnified .game-title{visibility:hidden}
+/* First-game hints stand beside the board. Only their buttons take the pointer. */
+.guide{grid-area:1/1/2/2;position:absolute;z-index:2;right:var(--inset);bottom:5%;pointer-events:none;
+  width:clamp(172px,calc(50vw - 46vh - var(--inset)),292px);padding:17px 18px 12px;color:var(--paper);
+  background:linear-gradient(128deg,#142f32,#09242a);border:1px solid #d7b477;border-radius:5px;
+  outline:1px solid #eeca803b;outline-offset:-5px}
+.guide-body i{float:left;margin:1px 10px 0 0;padding:.2em .24em;font:15px/1 var(--kai);color:#fff3d9;
+  background:#a4341c;outline:1px solid #fcc287;transform:rotate(-4deg)}
+.guide b{display:flow-root;text-wrap:balance;font:20px/1.25 var(--kai);letter-spacing:.08em;color:var(--foil)}
+.guide p{clear:both;padding-top:8px;font:14px/1.75 var(--body);color:#dfe8dd;text-wrap:pretty}
+.guide-actions{display:flex;justify-content:space-between;gap:4px;margin-top:8px}
+.guide button{pointer-events:auto;min-height:36px;padding:5px 11px;font:15px var(--kai);letter-spacing:.02em}
+.guide .guide-skip{color:#c3d2c9;padding-inline:0}
+.guide-again{margin-top:13px}
+.guide .guide-next{color:var(--foil);border-color:#dec082be}
+.beckon{outline:2px solid #ffe09a;outline-offset:3px;animation:beckon 1.7s ease-in-out infinite}
+@keyframes beckon{50%{outline-color:#ffe09a40}}
 .tally{bottom:4%;left:var(--inset);padding:16px;flex-direction:column;gap:8px;align-items:flex-start;font:14px var(--body);
   background:#102e32;box-shadow:none;contain:layout paint;pointer-events:none}
 .tally strong{font:18px var(--kai)}.tally-b{color:var(--foil)}.tally-w{color:var(--jade)}
@@ -319,7 +335,7 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
 :is([data-mode=opening],[data-mode=ending],[data-mode=demo]) .qi-progress{background:#5a7b783d;height:3px}
 .scrub{accent-color:#ebc889;min-width:65px;width:16vw;cursor:pointer}
 
-.immersive :is(.ledger,.views,.game-title,.mark,.transport){display:none!important}
+.immersive :is(.ledger,.guide,.views,.game-title,.mark,.transport){display:none!important}
 [data-mode=result] .notice{top:12%;bottom:auto}
 .immersive .show-ui{opacity:.72;right:18px;top:18px}
 .immersive .show-ui:hover{opacity:1;background:#103037}
@@ -406,6 +422,10 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
   .turn .pearl{width:21px;height:20px}
   .scene span{display:block;margin:4px 0 0;font:12px var(--body)}
   .ledger{bottom:15px;flex-direction:row;padding:5px}
+  .guide{right:12px;padding:12px 13px 8px}
+  .guide b{font-size:18px}
+  .guide p{font-size:13px;line-height:1.6;padding-top:5px}
+  .guide-actions{margin-top:2px}
   .tally{bottom:14px;flex-flow:row wrap;padding:8px 12px;align-items:center;max-width:calc(100% - 2 * var(--inset))}
   .tally-shared{flex-basis:100%}
   .tally strong{font-size:15px}
@@ -476,6 +496,14 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
   :is([data-mode=home],[data-mode=setup]) .tools{gap:7px}
   :is([data-mode=home],[data-mode=setup]) .tools button{width:37px;height:37px}
   .game-title{font-size:6.5vw;top:12%}
+  .guide{width:min(56%,430px)}
+}
+@media(max-aspect-ratio:1/1) and (max-width:740px){
+  .guide{left:var(--inset);right:var(--inset);width:auto;bottom:83px}
+}
+/* No spare height below the board: stand in for the capture counts instead. */
+@media(max-aspect-ratio:1/1) and (max-width:740px) and (max-height:800px){
+  .guide{bottom:12px}
 }
 @media(orientation:landscape) and (max-height:610px){
   .main-menu{gap:1px;width:clamp(187px,29vw,249px);left:4%;transform:translateY(-44%)}
@@ -502,6 +530,10 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
   .views{right:10px;top:8px;gap:1px}
   .views button{font-size:12px;min-height:32px;padding:4px 6px}
   .game-title{display:none}
+  .guide{right:10px;bottom:12px;padding:9px 12px 6px}
+  .guide b{font-size:17px}
+  .guide p{font-size:12.5px;line-height:1.55;padding-top:4px}
+  .guide-actions{margin-top:2px}.guide button{min-height:32px}
   :is([data-mode=home],[data-mode=setup]) .tools{gap:5px}
   :is([data-mode=home],[data-mode=setup]) .tools button{width:34px;height:34px;min-height:34px}
   :is([data-mode=setup]) .tools button.fullscreen{display:none}
@@ -514,6 +546,7 @@ color:#fff3d9;pointer-events:none;display:flex;align-items:center;gap:2cqw}
   .main-menu>button:hover i{transform:scale(1.1)}
   .main-menu>button i{transition:transform .31s}
   .ink-sheet,.match-panel,.settings[open] .paper,[data-page]:not([hidden]){animation:reveal .28s ease-out}
+  .guide{animation:reveal .42s .3s ease-out backwards}
   .returning .main-menu>button{animation:reveal .64s backwards}
   .main-menu>button:nth-of-type(3){animation-delay:.05s}
   .main-menu>button:nth-of-type(4){animation-delay:.11s}

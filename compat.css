@@ -11,8 +11,10 @@ dialog:not([open]){display:none}
   background:radial-gradient(ellipse at center,#113e43f7,#03161dfc);color:var(--paper);touch-action:none}
 .graphics-hold strong{font:clamp(24px,4vw,38px) var(--kai);letter-spacing:.12em;color:var(--foil)}
 .graphics-hold span{font:15px var(--body);letter-spacing:.1em}
-#qi-journey[data-renderer="webgl2"] .canvas-note,
+#qi-journey[data-renderer="webgl2"] :is(.canvas-note,.use-webgl),
 #qi-journey[data-renderer="2d"] :is(.webgl-note,.use-canvas){display:none}
+/* Full-screen blurs are redrawn by the processor when there is no GPU. */
+#qi-journey.no-gpu :is(.settings,.archive)::backdrop,#qi-journey.no-gpu .tools button{backdrop-filter:none}
 .render-mode{justify-content:space-between;flex-wrap:wrap;color:#d6e2d9;font:14px/1.6 var(--body)}
 .render-mode button{font-size:15px;padding:6px 12px;border-color:var(--hair)}
 #plain-go{margin:auto;color:#fdf2d6;font:16px/1.6 "Microsoft JhengHei",sans-serif;

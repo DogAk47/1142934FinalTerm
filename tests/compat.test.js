@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {filmClock,bounded,scale}=require("../js/runtime.js");
+const {filmClock,bounded,scale,emulates}=require("../js/runtime.js");
 const {create}=require("../js/preparation.js");
 const Shell=require("../js/shell.js");
 const Go=require("../js/go.js");
@@ -80,6 +80,26 @@ test("ordinary sizes retain resolution while very large surfaces stay inside the
     assert.ok(ratio>0&&Math.max(w,h)*ratio<=4096);
     assert.ok(w*h*ratio*ratio<=8388608.001);
   }
+});
+
+test("software rasterisers are recognised while real graphics chips keep 3D",()=>{
+  const gl=(plain,unmasked)=>({RENDERER:1,getParameter:key=>key===1?plain:unmasked,
+    getExtension:()=>unmasked?{UNMASKED_RENDERER_WEBGL:2}:null});
+  for(const name of [
+    "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "llvmpipe (LLVM 15.0.7, 256 bits)","Apple Software Renderer"
+  ]){
+    assert.equal(emulates(gl("WebKit WebGL",name)),true);
+    assert.equal(emulates(gl(name)),true);
+  }
+  for(const name of [
+    "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "ANGLE (AMD, AMD Radeon(TM) Graphics (0x0000164E) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "Apple GPU","Mali-G57","Adreno (TM) 640"
+  ])assert.equal(emulates(gl("WebKit WebGL",name)),false);
+  assert.equal(emulates(gl("WebKit WebGL")),false);
+  assert.equal(emulates({getParameter(){throw Error("lost")}}),false);
 });
 
 test("blocked storage retains a playable in-memory match without claiming it was persisted",()=>{

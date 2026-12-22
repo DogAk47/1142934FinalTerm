@@ -1,7 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {cadence,adaptiveQuality,sceneScale,startingTier,calibrate,terrainScale,boardCache,stoneDepthAllowed,depthProbe,
-  stoneDetail,stoneSegments,stoneFaces,gardenFaces}=require("../js/rendering.js");
+const {cadence,adaptiveQuality,sceneScale,canvasScale,startingTier,calibrate,recheck,terrainScale,boardCache,stoneDepthAllowed,depthProbe,
+  stoneDetail,stoneSegments,stoneFaces,outwardFaces,gardenFaces}=require("../js/rendering.js");
 const T=require("../lib/three.min.js");
 const {library}=require("../js/shell.js");
 const go=require("../js/go.js");
@@ -320,6 +320,25 @@ test("garden filtering retains triangle order and keeps both sides of a mixed gr
   }
 });
 
+test("closed solids are drawn once facing out, thin sheets once from either side",()=>{
+  const {index,starts}=outwardFaces([1,-1,0]);
+  assert.deepEqual(Array.from(starts),[0,3,6,12]);
+  assert.deepEqual(Array.from(index),[0,1,2, 3,5,4, 6,7,8, 6,8,7]);
+});
+
+test("the growth filter keeps the outward order and both copies of a sheet",()=>{
+  const positions=new Float32Array(15*3),motion=new Float32Array(positions.length);
+  const faces=outwardFaces([1,-1,0,0,1]),field=new Uint8Array(4*4*4),out=new Uint32Array(faces.index.length);
+  const select=gardenFaces(T,positions,motion,[[3,6,0,0,0,1],[9,12,0,0,0,-2]],faces);
+  const draw=()=>Array.from(out.subarray(0,select(out,field,4,null)));
+  // Black ground hides the first grove, white ground the second.
+  assert.deepEqual(draw(),[0,1,2, 6,7,8,6,8,7, 9,10,11,9,11,10, 12,13,14]);
+  field.fill(255);
+  assert.deepEqual(draw(),[0,1,2, 3,5,4, 6,7,8,6,8,7, 12,13,14]);
+  field.fill(128);
+  assert.deepEqual(draw(),Array.from(faces.index));
+});
+
 test("zoom culling includes wind, growth anchors and the last partial terrain chunk",()=>{
   const p=new Float32Array(390*3),motion=new Float32Array(p.length);
   for(let i=0;i<390;i++)p[i*3]=i<384?8:1.2;
@@ -441,6 +460,101 @@ test("probing ends safely on tab switch, failed draw, context change or absent s
   for(let i=0;i<13;i++)tick();
   assert.equal(await fallback,2);
   assert.equal(frames.size,0);
+});
+
+test("a device too slow to finish the probe starts at the lightest setting",async t=>{
+  const {tick}=testFrames(t);
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const gl={TIMEOUT_EXPIRED:1,WAIT_FAILED:2,fenceSync:()=>({}),flush(){},clientWaitSync:()=>1,deleteSync(){}};
+  const probe=calibrate(gl,()=>{},()=>true,()=>{});
+  tick();tick();
+  t.mock.timers.tick(750);
+  assert.equal(await probe,0);
+  // No frame was ever offered, so there is nothing to judge the device by.
+  const idle=calibrate(gl,()=>{},()=>true,()=>{});
+  t.mock.timers.tick(750);
+  assert.equal(await idle,1);
+});
+
+test("each light 3D level reports whether to go lighter, stay or go richer",async t=>{
+  const {tick,page}=testFrames(t);
+  t.mock.timers.enable({apis:["setTimeout"]});
+  let now=0;
+  t.mock.method(performance,"now",()=>now);
+  const run=async gap=>{
+    const probe=recheck({},()=>{},()=>true,()=>{});
+    for(let i=0;i<7;i++){tick();now+=gap;}
+    return probe;
+  };
+  assert.equal(await run(16.7),1);
+  assert.equal(await run(38),0);
+  assert.equal(await run(50),-1);
+  const stuck=recheck({fenceSync:()=>({}),flush(){},deleteSync(){},TIMEOUT_EXPIRED:1,clientWaitSync:()=>1},()=>{},()=>true,()=>{});
+  tick();tick();t.mock.timers.tick(1300);
+  assert.equal(await stuck,-1);
+  const hidden=recheck({},()=>{},()=>true,()=>{});
+  tick();page.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(await hidden,0);
+});
+
+test("2D is asked for only after every 3D level stays under five frames a second",()=>{
+  for(const gap of [220,350,700,1100]){
+    const q=adaptiveQuality(1,-2),visited=new Set([1]);
+    let elapsed=0;
+    while(!q.overwhelmed&&elapsed<30000){q.sample(gap,5,30);visited.add(q.tier);elapsed+=gap;}
+    assert.deepEqual([...visited],[1,0,-1,-2]);assert.ok(q.overwhelmed&&elapsed>=12000&&elapsed<24000);
+    q.reset();assert.equal(q.overwhelmed,false);
+  }
+  // Six to twenty frames a second is slow, but it is still 3D.
+  for(const gap of [160,100,50]){
+    const q=adaptiveQuality(-1,-2);
+    for(let i=0;i<900;i++){q.sample(gap,5,30);assert.equal(q.overwhelmed,false);}
+    assert.equal(q.tier,-2);
+  }
+  const q=adaptiveQuality(2);
+  for(let k=0;k<6;k++){
+    q.sample(900,5,30);q.sample(700,5,30);
+    for(let i=0;i<90;i++)q.sample(1000/30,5,30);
+  }
+  assert.equal(q.tier,2);assert.equal(q.overwhelmed,false);
+});
+
+test("a GPU that was busy at startup climbs back, while an emulated one stays light",()=>{
+  const steady=(q,seconds)=>{for(let i=0;i<seconds*30;i++)q.sample(1000/30,4,30);};
+  const real=adaptiveQuality(1,-2);real.restart(-2,0);steady(real,16);
+  assert.equal(real.tier,0);
+  const emulated=adaptiveQuality(1,-2);emulated.restart(-1);steady(emulated,60);
+  assert.equal(emulated.tier,-1);
+});
+
+test("a level that cannot hold is retried less and less often",()=>{
+  const q=adaptiveQuality(1,-2);q.restart(-1);
+  const waits=[];
+  for(let round=0;round<4;round++){
+    while(q.tier>-2)q.sample(55,4,30);
+    let wait=0;
+    while(q.tier<-1){q.sample(1000/30,4,30);wait+=1000/30;}
+    waits.push(wait);
+  }
+  for(let i=1;i<waits.length;i++)assert.ok(waits[i]>waits[i-1]*1.7,waits.join());
+});
+
+test("light 3D levels draw fewer pixels than the normal ones on every screen",()=>{
+  for(const [w,h,d] of [[1366,691,1],[1920,1003,1],[3840,2060,2],[390,700,3]]){
+    const ratios=[-2,-1,0].map(tier=>sceneScale(w,h,d,tier));
+    assert.ok(ratios[0]<ratios[1]&&ratios[1]<ratios[2],ratios.join());
+    assert.ok(w*h*ratios[0]**2<=240001&&w*h*ratios[1]**2<=430001);
+  }
+});
+
+test("the processor-drawn board stays inside a smaller pixel budget",()=>{
+  for(const [w,h,d] of [[1366,691,1],[1920,1003,1],[3840,2060,2],[390,700,3]]){
+    const ratios=[0,1,2].map(tier=>canvasScale(w,h,d,tier));
+    assert.ok(ratios[0]<ratios[1]&&ratios[1]<=ratios[2]);
+    for(const [tier,ratio] of ratios.entries())
+      assert.ok(w*h*ratio*ratio<=[640000,1150000,2304000][tier]+1);
+  }
+  assert.equal(canvasScale(1366,691,1,1),1);
 });
 
 test("new devices use automatic quality without overriding an existing manual choice",()=>{

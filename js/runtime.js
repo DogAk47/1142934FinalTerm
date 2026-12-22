@@ -35,11 +35,22 @@
     const w=Math.max(1,width),h=Math.max(1,height);
     return Math.min(ratio,4096/Math.max(w,h),Math.sqrt(8388608/(w*h)));
   }
-  const api={filmClock,bounded,scale};
+  // A browser without a usable GPU can still offer WebGL by emulating it on the
+  // processor. Match those rasterisers only, never a particular graphics card.
+  const emulators=/swiftshader|llvmpipe|softpipe|swrast|basic render|software/i;
+  function emulates(gl){
+    try{
+      if(emulators.test(gl.getParameter(gl.RENDERER)))return true;
+      const info=gl.getExtension("WEBGL_debug_renderer_info");
+      return !!info&&emulators.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+    }catch{return false;}
+  }
+  const api={filmClock,bounded,scale,emulates};
   if(typeof module==="object"&&module.exports){module.exports=api;return;}
   root.QiRuntime=api;
   const query=new URLSearchParams(location.search);
   api.forceCanvas=query.get("render")==="2d";
+  api.force3D=query.get("render")==="3d";
   api.basic=query.get("render")==="basic";
   function shim(target,key,fn){
     if(typeof target[key]!=="function")Object.defineProperty(target,key,{value:fn,configurable:true,writable:true});
@@ -96,6 +107,9 @@
   api.openDialog=box=>{
     try{box.showModal();}catch{fallbackDialog(box);box.showModal();}
   };
+  // Without a GPU, canvases that change every frame are cheaper to fill in memory
+  // than through an emulated one, which must read them back for each upload.
+  api.pen=canvas=>canvas.getContext("2d",{willReadFrequently:!!api.processorOnly});
   api.canDraw=()=>{
     try{
       const c=document.createElement("canvas").getContext("2d");

@@ -17,7 +17,7 @@
   function sky(root){
     const get=s=>root.querySelector(s);
     const tone=get(".climate"),stars=get(".nightair"),sun=get(".sun"),moon=get(".moon");
-    const air=get(".mountain-mist"),ctx=air.getContext("2d");
+    const air=get(".mountain-mist"),ctx=globalThis.QiRuntime.pen(air);
     const bank=document.createElement("canvas");bank.width=520;bank.height=142;
     const ink=bank.getContext("2d");
     let state=971;

@@ -140,6 +140,7 @@
       canvas.addEventListener(type,e=>{if(points.has(e.pointerId))stop();});
     window.addEventListener("blur",stop);
     return {stop,paint,glide,get active(){return points.size>0;},
+      get aim(){return aim?.p||null;},
       get rotating(){return !!(drag?.rotate||pinch);},
       get moving(){return !!(vx||vy||desired!==null);}};
   }

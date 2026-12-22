@@ -25,7 +25,7 @@
   function context(canvas, w, h, scale) {
     canvas.width = Math.round(w*scale);
     canvas.height = Math.round(h*scale);
-    const c = canvas.getContext("2d");
+    const c = runtime.pen(canvas);
     c.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
     return c;
   }
@@ -233,7 +233,7 @@
   const saves=window.QiShell.library(Go,storage),prefs=saves.prefs;
   window.QiShell.prime(root,saves.game);
   const acceptChoice=await window.QiPreparation.welcome(root);
-  let shell=null,pausedAt=null,resizePending=false;
+  let shell=null,guide=null,pausedAt=null,resizePending=false;
   const channels={};
   let interrupted=false;
   function silence(){
@@ -435,7 +435,8 @@
   const views=["slant","near","detail","above"];
   const art={height:100,petals:true,ripple:100,opacity:100,speed:100,width:116,fog:100,carpSize:100,swim:100,carpLight:100};
   const observe=get(".focus-qi");
-  let attentive=false,focusTween=null;
+  // Matches and lessons open with liberties in view, unless the player last hid them.
+  let attentive=false,focusTween=null,sight=true;
   const insight={value:0},auraClock={value:0},auraWidth={value:1},auraFog={value:1};
   const T=window.THREE;
   const v3=(x,y,z)=>new T.Vector3(x,y,z);
@@ -445,11 +446,18 @@
   let boardWidth=0, boardHeight=0, allowMotion=prefs.motion&&!reduce.matches;
   const Rendering=window.QiRendering;
   const cadence=Rendering.cadence(),wakeCadence=Rendering.cadence();
-  const quality=Rendering.adaptiveQuality(1);
+  const quality=Rendering.adaptiveQuality(1,-2);
   let tunedTier=-1;
   const levelsOfDetail={low:0,medium:1,high:2};
   let lean3D=false;
-  const detail=()=>Math.min(lean3D?1:2,prefs.quality==="auto"?quality.tier:levelsOfDetail[prefs.quality]);
+  // Automatic quality has two lighter 3D levels below "low", at -1 and -2.
+  // On an emulated GPU, choosing "low" by hand must not be slower than automatic.
+  let emulated=false;
+  const level=()=>{
+    const chosen=Math.min(lean3D?1:2,prefs.quality==="auto"?quality.tier:levelsOfDetail[prefs.quality]);
+    return gl&&emulated&&chosen===0?-1:chosen;
+  };
+  const detail=()=>Math.max(0,level());
   let selectedGroup=null, activeBoard={};
   const cam=new T.PerspectiveCamera(30,1,.1,95),boardDistance=28;
   const room=new T.Scene();
@@ -461,8 +469,12 @@
     prefs.quality==="auto"?Math.min(1.35,Math.max(1,density()),Math.sqrt(2304000/Math.max(1,boardWidth*boardHeight))):
     Math.min(1.6,Math.max(1.2,density())));
   // Keep the marks and magnifying glass crisp while the 3D buffer changes size.
-  const sceneRatio=()=>gl&&prefs.quality==="auto"?runtime.scale(boardWidth,boardHeight,
-    Rendering.sceneScale(boardWidth,boardHeight,density(),detail())):dpr();
+  const sceneRatio=()=>prefs.quality==="auto"||level()<0?runtime.scale(boardWidth,boardHeight,
+    gl?Rendering.sceneScale(boardWidth,boardHeight,density(),level()):
+      Rendering.canvasScale(boardWidth,boardHeight,density(),detail())):dpr();
+  // Without a GPU, an even 30 fps looks smoother than a 60 fps target that slips.
+  let canvasRate=60,flatReason=runtime.forceCanvas?"manual":"missing";
+  const actionRate=()=>gl?level()<0?30:60:canvasRate;
   let graphicsReady=false,canvasBound=false,recovering=false,heldForGraphics=false,cancelRecovery=null;
   const preparation=window.QiPreparation,nextAttempt=preparation.recoveryPolicy();
   const recoveryPanel=get(".graphics-hold");
@@ -476,21 +488,40 @@
   function useCanvas(){
     if(drawing)return;
     const surface=canvasBound?document.createElement("canvas"):canvas;
-    drawing=surface.getContext("2d");
+    if(canvasRate===30)sparePage();
+    drawing=runtime.pen(surface);
     if(!drawing)throw new Error("Canvas 2D unavailable");
     if(surface!==canvas)surface.className="canvas-board";
     mountSurface(surface);
     surface.addEventListener("contextlost",basicRecovery,{once:true});
     root.dataset.renderer="2d";
+    quality.limit(0);
+    get(".canvas-note").textContent={missing:"此瀏覽器目前無法使用 3D 畫面，已改用 2D。",
+      slow:"3D 在此裝置無法順暢執行，已改用 2D。",lost:"3D 畫面無法恢復，已改用 2D。"}[flatReason]||"目前使用 2D 畫面。";
+    get(".use-webgl").hidden=flatReason==="missing";
+  }
+  // The page around the board is also painted by the processor without a GPU.
+  function sparePage(){
+    root.classList.add("no-gpu");runtime.processorOnly=true;
+    // Soft mist loses nothing at half size, and is redrawn all the time.
+    const mist=get(".mountain-mist");
+    if(mist.width!==450){mist.width=450;mist.height=270;}
   }
   function open3D(lean){
     const surface=canvasBound?document.createElement("canvas"):canvas;
-    const options={alpha:true,premultipliedAlpha:true,antialias:!lean,stencil:!lean};
+    const options={alpha:true,premultipliedAlpha:true,antialias:!lean,stencil:true};
     try{
-      const context=surface.getContext("webgl2",options);
+      // Smoothing four samples per pixel is wasted effort on an emulated GPU.
+      // Let the full request fail there, then open the lean version in 3D.
+      const context=surface.getContext("webgl2",{...options,failIfMajorPerformanceCaveat:!lean});
       if(!context)return null;
       canvasBound=true;
       if(context.isContextLost())return null;
+      emulated=runtime.emulates(context);
+      if(emulated&&!lean){
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+        return null;
+      }
       const renderer=new T.WebGLRenderer({canvas:surface,context,...options});
       renderer.setClearColor(0,0);renderer.outputColorSpace=T.SRGBColorSpace;
       return renderer;
@@ -498,6 +529,8 @@
   }
   function attach3D(renderer,lean){
     gl=renderer;lean3D=lean;
+    quality.limit(-2);
+    if(emulated){quality.restart(-1);sparePage();}
     depthProbe=Rendering.depthProbe(renderer.getContext());
     const surface=gl.domElement;
     mountSurface(surface);
@@ -534,6 +567,7 @@
     const primary=open3D(false);
     const renderer=primary||open3D(true);
     if(renderer)attach3D(renderer,!primary);
+    else canvasRate=30;
   }
   if(!gl)useCanvas();
   function bitmap(w,h) {
@@ -544,7 +578,7 @@
   function texture(source,srgb=true) {
     const map=new T.CanvasTexture(source);
     if(srgb) map.colorSpace=T.SRGBColorSpace;
-    map.anisotropy=gl?Math.min(8,gl.capabilities.getMaxAnisotropy()):1;
+    map.anisotropy=gl&&!emulated?Math.min(8,gl.capabilities.getMaxAnisotropy()):1;
     return map;
   }
   const prelude=get(".prelude");
@@ -612,14 +646,16 @@
     if(heldForGraphics){heldForGraphics=false;holdGame(false);}
     updatePrelude();resize();syncTrack();requestDraw();
   }
-  function switchToCanvas(manual=false){
+  function switchToCanvas(reason="lost"){
     if(!gl||!root.isConnected)return;
-    detach3D();lean3D=false;
+    detach3D();lean3D=false;flatReason=reason;
+    if(reason==="slow"||emulated){canvasRate=30;quality.restart(1);}
     try{
       useCanvas();
       if(graphicsReady){streams.useCanvas();flight?.useCanvas();}
       finishRecovery();
-      if(graphicsReady&&!manual&&settings.hidden)shell.notice("無法恢復立體畫面，已切換至 2D");
+      if(graphicsReady&&!calibrating&&reason!=="manual"&&settings.hidden)
+        shell.notice(reason==="slow"?"3D 無法順暢執行，已改用 2D":"無法恢復立體畫面，已切換至 2D");
     }catch(problem){basicRecovery(problem);}
   }
   function retryGraphics(needsNew=false,expired=false){
@@ -1622,7 +1658,9 @@
   const shelterBytes=new Uint8Array(plantPixels*plantPixels);
   const shelterMap=new T.DataTexture(shelterBytes,plantPixels,plantPixels,T.RedFormat);
   shelterMap.minFilter=shelterMap.magFilter=T.LinearFilter;
-  const shared={...boardShared,field:{value:noiseMap},gardenMask:{value:shelterMap},pathMask:{value:pathMap}};
+  // The point under the pointer (x, z) and how far the currents have parted there.
+  const aimAt={value:new T.Vector3()};
+  const shared={...boardShared,field:{value:noiseMap},gardenMask:{value:shelterMap},pathMask:{value:pathMap},aimAt};
   function painted(uniforms,vertexShader,fragmentShader,extra={}){
     return new T.ShaderMaterial({uniforms:{...shared,...uniforms},vertexShader,fragmentShader,...extra});
   }
@@ -1633,7 +1671,12 @@
     uniform vec4 daylight;
     uniform float gust;
     uniform sampler2D gardenMask,pathMask;
-    float corridor(vec2 at){return texture2D(gardenMask,clamp(at*.1+.5,.001,.999)).r;}
+    uniform vec3 aimAt;
+    float corridor(vec2 at){
+      vec2 away=at-aimAt.xy;
+      float parted=1.-aimAt.z*(1.-smoothstep(.24,.94,dot(away,away)));
+      return texture2D(gardenMask,clamp(at*.1+.5,.001,.999)).r*parted;
+    }
     uniform sampler2D field;
     uniform float t,surge,waterSpeed;
     vec3 pigment(vec3 green,vec3 amber,vec3 blue){
@@ -1644,7 +1687,7 @@
   `;
   const schoolLayer=gl?new T.WebGLRenderTarget(1024,1024,{depthBuffer:true,minFilter:T.LinearFilter,magFilter:T.LinearFilter}):null;
   const blackBack={value:new T.Vector2()},whiteBack={value:new T.Vector2()};
-  const ripplePaper=bitmap(768,768),ripplePen=ripplePaper.getContext("2d");
+  const ripplePaper=bitmap(768,768),ripplePen=runtime.pen(ripplePaper);
   const goldLines=new T.CanvasTexture(ripplePaper);
   goldLines.generateMipmaps=false;goldLines.minFilter=T.LinearFilter;goldLines.magFilter=T.LinearFilter;
   const wakes={value:goldLines},swimVeil={value:0};
@@ -1887,9 +1930,11 @@
       const lo=Math.ceil((free+.47)*measure);
       for(let j=Math.max(0,Math.floor(j0-lo));j<=Math.min(SIZE-1,j0+lo);j++){
         for(let i=Math.max(0,Math.floor(i0-lo));i<=Math.min(SIZE-1,i0+lo);i++){
+          // Most cells are clearly out of reach. Only the rest need an exact distance.
+          const k=i+j*SIZE,rough=Math.sqrt((i-i0)*(i-i0)+(j-j0)*(j-j0))/measure;
+          if(rough>free+.461||sign*isoBuffer[k]>=(free-rough)*(tiny?372:299)+.01)continue;
           const d=Math.hypot(i-i0,j-j0)/measure;
           if(d>free+.46)continue;
-          const k=i+j*SIZE;
           const guard=(free-d)*(tiny?372:299);
           if(sign*isoBuffer[k]<guard)isoBuffer[k]=sign*clamp(guard,-127.5,127.5);
         }
@@ -1900,7 +1945,7 @@
       if(Math.abs(isoBuffer[i])<1e-5)isoBuffer[i]=.0001;
       pixels[4*i]=Math.round(isoBuffer[i]+127.5);
       const delta=Math.abs(pixels[4*i]-mix(dataA[4*i],dataB[4*i],ratio));
-      pixels[4*i+1]=Math.round(255*curves(.75,6,delta));
+      pixels[4*i+1]=delta>.75?Math.round(255*curves(.75,6,delta)):0;
     }
     pathMap.needsUpdate=true;
   }
@@ -2391,6 +2436,7 @@
   }
   function changeSight(on){
     gestures.stop();
+    if(mode!=="demo")sight=on;
     setSight(on);
     selected=null;
     updateSelection();
@@ -2401,6 +2447,24 @@
     if(mode==="demo")tour.auto=false;
     changeSight(!attentive);
   });
+  // Clear the point under the pointer, then let the currents close behind it.
+  function partCurrents(dt){
+    const p=hoverPlace||gestures.aim,at=aimAt.value;
+    if(p){
+      const k=!allowMotion||at.z<.06?1:1-Math.exp(-dt*21);
+      at.x=mix(at.x,xOf(p),k);at.y=mix(at.y,zOf(p),k);
+    }
+    const goal=p?1:0;
+    at.z=allowMotion?mix(at.z,goal,1-Math.exp(-dt*(p?19:8))):goal;
+    if(Math.abs(at.z-goal)<.004)at.z=goal;
+  }
+  // A plant or leaf on the pointed liberty makes room for the stone. A
+  // forbidden point stays a liberty, so nothing moves there.
+  function yielding(x,z){
+    const at=aimAt.value;
+    if(!at.z||Math.hypot(x-at.x,z-at.y)>.5||forbidden.has(hoverPlace||gestures.aim))return 0;
+    return at.z;
+  }
   function evolveCurrents(now){
     if(focusTween){
       const d=allowMotion?clamp((now-focusTween.at)/690):1;
@@ -2411,6 +2475,7 @@
     const dt=previousTick<0?0:clamp((now-previousTick)*.001,0,.105);
     previousTick=now;
     if(allowMotion)auraClock.value+=dt*art.speed/100;
+    partCurrents(dt);
     const onBoard=["play","study","review","demo","count"].includes(mode);
     if(onBoard)giltPower.value=attentive?art.opacity*.01*insight.value:0;
     auraWidth.value=art.width*.01;auraFog.value=art.fog*.01;
@@ -2438,13 +2503,19 @@
       c.beginPath();verts.forEach(([x,z],i)=>{const xy=project(x,0,z);if(i)c.lineTo(...xy);else c.moveTo(...xy);});
       c.closePath();c.fillStyle="rgba(2,15,29,"+(insight.value*.44)+")";c.fill();
     }
+    const {x:aimX,y:aimZ,z:parted}=aimAt.value;
+    const open=(x,z)=>Math.hypot(x-aimX,z-aimZ)<.76*parted;
     for(const line of rivers)for(const dir of [-1,1]){
       const glow=dir===1?"#5cf9ff":"#ffb83c",core=dir===1?"#fffbee":"#0a1930";
       const w=sc*auraWidth.value*(1+insight.value*.33);
       c.beginPath();
+      let joined=false;
       for(let i=0;i<=line.count;i++){
-        const pt=project(...middle(line.pts[i],dir,t));
-        if(!i)c.moveTo(...pt);else c.lineTo(...pt);
+        const at=middle(line.pts[i],dir,t);
+        if(open(at[0],at[2])){joined=false;continue;}
+        const pt=project(...at);
+        if(joined)c.lineTo(...pt);else c.moveTo(...pt);
+        joined=true;
       }
       for(const [size,opacity,color] of [[.29,.21,glow],[.168,.85,glow],[.11,.985,core]]){
         c.globalAlpha=clamp(opacity*giltPower.value);c.strokeStyle=color;c.lineWidth=Math.max(.4,w*size);c.stroke();
@@ -2453,6 +2524,7 @@
         const u=fraction(.7711*i+.47*dir+t*dir/line.len);
         const p=onLine(line,u*line.len);
         const loc=middle(p,dir,t),a=Math.sin(2*t+i*2.78)*.5+.5;
+        if(open(loc[0],loc[2]))continue;
         const [x,y]=project(loc[0]+p.nx*.17*a,loc[1]+a*.31,loc[2]+p.nz*.17*a);
         c.globalAlpha=clamp((.44+.56*a)*giltPower.value)*p.fade;
         haze(c,x,y,w*.16,w*.16,glow+"ad");circle(c,x,y,w*.036,dir===1?"#efffff":"#ffe6aa");
@@ -2461,7 +2533,7 @@
     c.restore();
     paintEddies(c,sc);
   }
-  const V=[], S=[], A=[], I=[], K=[], groves=[];
+  const V=[], S=[], A=[], I=[], K=[], groves=[], facing=[], pieces=[], cliffs=new Set();
   const nocturne = new Map([[P.stone,0x314965],[P.cliff,0x335266],[P.grass,0x438366],[P.dark,0x102c43],
     [P.pine,0x133735],[P.leaf,0x308675],[P.petals,0xf7b64a],[P.bark,0x503a32],[P.red,0xa53521],
     [P.roof,0x254955],[P.walls,0xfaa539],[P.lamp,0xffcc3d],[P.gilt,0xffbb45]]);
@@ -2470,12 +2542,15 @@
     if(!tintCache.has(c)) tintCache.set(c,[(c>>16)/255,((c>>8)&255)/255,(c&255)/255]);
     return tintCache.get(c);
   }
-  let rise=0,bend=0,drift=0;
+  // solid: 0 is a thin sheet, "centre" faces away from its centre, 1 or -1 is
+  // the known direction of a closed ring.
+  let rise=0,bend=0,drift=0,solid=0,piece=0;
   function tri(a,b,c,pal,light=1,center=null,snow=0){
     const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],x=c[0]-a[0],y=c[1]-a[1],z=c[2]-a[2];
     let nx=v*z-w*y,ny=w*x-u*z,nz=u*y-v*x;
     let length=Math.hypot(nx,ny,nz)||1;
     if(center && (a[0]-center[0])*nx+(a[1]-center[1])*ny+(a[2]-center[2])*nz<0) length=-length;
+    facing.push(solid==="centre"?Math.sign(length):solid);pieces.push(piece);
     nx/=length;ny/=length;nz/=length;
     const key=clamp(-.67*nx+.71*ny-.22*nz);
     const shade=(.745+.325*key+.094*ny-.064*nx)*light;
@@ -2501,8 +2576,10 @@
   function cube(x,y,z,w,h,d,pal,shine=1){
     const center=[x,y,z];
     const pts=Array.from({length:8},(_,i)=>[x+((i&1)-.5)*w,y+(((i>>1)&1)-.5)*h,z+(((i>>2)&1)-.5)*d]);
+    solid="centre";piece++;
     for(const [a,b,c,d] of [[0,1,3,2],[4,5,7,6],[1,5,7,3],[0,2,6,4],[2,3,7,6],[0,4,5,1]])
       surface(pts[a],pts[b],pts[c],pts[d],pal,shine,center,.65);
+    solid=0;
   }
   function twig(a,b,ra,rb,pal,sides=6,shade=1){
     const axis=v3(...b).sub(v3(...a)).normalize();
@@ -2514,11 +2591,14 @@
       s.push(v3(...a).addScaledVector(q,ra).toArray());
       r.push(v3(...b).addScaledVector(q,rb).toArray());
     }
+    // The lower end has no cap. Unless the tube rises, it can be looked into.
+    solid=b[1]>a[1]?"centre":0;piece++;
     for(let i=0;i<sides;i++){
       const next=(i+1)%sides;
       surface(s[i],r[i],r[next],s[next],pal,shade,a,.21);
       if(rb>.002)tri(b,r[i],r[next],pal,shade,a,.65);
     }
+    solid=0;
   }
   const ico=new T.IcosahedronGeometry(1).attributes.position;
   function stone(x,y,z,sx,sy,sz,pal,light=1,angle=0,snow=.8){
@@ -2527,7 +2607,9 @@
       const a=ico.getX(i)*sx,b=ico.getY(i)*sy,c=ico.getZ(i)*sz;
       return [x+a*u-c*v,y+b,z+a*v+c*u];
     };
+    solid="centre";piece++;
     for(let i=0;i<ico.count;i+=3) tri(pp(i),pp(i+1),pp(i+2),pal,light+shoot()*.11,center,snow);
+    solid=0;
   }
   function cliff(x,z,rx,rz,top,bottom,rough=1,moss=true){
     const sides=7+Math.floor(rand()*3);
@@ -2536,6 +2618,7 @@
     const center=[x,(top+bottom)*.5,z];
     let last=null;
     const length=top-bottom;
+    cliffs.add(++piece);
     for(const [level,radius] of [[0,.14],[.23,.63],[.56,.91],[.90,1],[.974,.9],[1,.69]]){
       const h=bottom+length*level;
       const q=(1-level)*.45;
@@ -2544,6 +2627,9 @@
         const j=f*radius*(1+shoot()*.15*rough);
         return [x+rx*(Math.cos(theta)*j+q*Math.cos(axis)),h+shoot()*.11*rough,z+rz*(Math.sin(theta)*j+q*Math.sin(axis))];
       });
+      // Rough ledges can overhang their centre, so rely on the ring order.
+      // The foot has no floor and low cameras can look up into its first ring.
+      solid=level>.23?-1:0;
       if(last)for(let i=0;i<sides;i++){
         const j=(i+1)%sides;
         const hue=level===1 && moss?P.grass:level===.974&&moss?P.pine:i%3?P.cliff:P.stone;
@@ -2552,6 +2638,7 @@
       last=strip;
     }
     for(let i=0;i<sides;i++)tri(last[i],last[(i+1)%sides],[x,top+.027,z],moss?P.grass:P.stone,1+shoot()*.15,center,1);
+    solid=0;
   }
   function pine(x,y,z,h,lean=.15) {
     const a=[x,y,z],b=[x+h*lean*.4,y+.49*h,z-h*.05],c=[x+h*lean,y+.94*h,z];
@@ -2784,15 +2871,30 @@
       cliff(x+u,4.85,.32,.27,-.06-rand()*.15,-2.74-rand()*.75,1.36,false);
     }
   }
+  const folded=new Set();
   for(let i=0;i<V.length;i+=3){
     const x=V[i],z=V[i+2],y=V[i+1],r=Math.max(Math.abs(x),Math.abs(z));
-    if(r<.5 || y< -3)continue;
+    if(r<.5)continue;
     const wall=4.565+.056*Math.sin(3.75*(x+z))+.041*Math.cos(3.95*x-7.25*z);
+    if(y< -3){
+      // The deepest points stay put while the rest of their cliff is pressed.
+      if(r<wall)folded.add(pieces[Math.floor(i/9)]);
+      continue;
+    }
     if(r<wall){
       V[i]=x*wall/r;V[i+2]=z*wall/r;
+      // Pressing a solid flat against the wall can fold it. Cliffs are large
+      // enough that only the pressed faces themselves are affected.
+      const face=Math.floor(i/9);
+      if(cliffs.has(pieces[face]))facing[face]=0;else folded.add(pieces[face]);
     }
-    if(z>4.18 && y>0 && z<5.17 && Math.abs(x)<4.67)V[i+2]+=Math.min(y*.86,.52)*clamp((5.3-z)*2.51);
+    if(z>4.18 && y>0 && z<5.17 && Math.abs(x)<4.67){
+      V[i+2]+=Math.min(y*.86,.52)*clamp((5.3-z)*2.51);
+      // Parts of one solid may stay behind, so its inside can show.
+      folded.add(pieces[Math.floor(i/9)]);
+    }
   }
+  for(const [f,id] of pieces.entries())if(folded.has(id))facing[f]=0;
   function miniPine(x,z,h){
     twig([x,0,z],[x,h*.72,z],h*.083,h*.051,P.bark,5);
     for(let i=0;i<3;i++){
@@ -2837,15 +2939,17 @@
     landscapeGeo.setAttribute(name,new T.Float32BufferAttribute(arr,3));arr.length=0;
   }
   landscapeGeo.setAttribute("origin",new T.BufferAttribute(homes,4));
-  const garden=mesh(landscapeGeo,painted({scaleHeight:grassHeight,passage,swimVeil},
-    mixShader+`
-    uniform float t,scaleHeight,gust;
+  const gardenSides=gl?Rendering.outwardFaces(facing):null;
+  if(gl)landscapeGeo.setIndex(new T.BufferAttribute(gardenSides.index,1));
+  // One motion and one palette serve both versions of the island. The rich one
+  // shades every pixel. The light one shades each small face at its corners,
+  // which removes most of the cost of layered foliage when there is no GPU.
+  const gardenInput=`
+    uniform float scaleHeight;
     uniform vec2 passage[10];
     attribute vec3 spring,autumn,movement;
-    attribute vec4 origin;
-    varying vec3 colorOut,place;
-    varying float sunlight;
-    void main(){
+    attribute vec4 origin;`;
+  const gardenMotion=`
       vec3 p=position;
       float w=whiteAt(abs(origin.w)>.1?origin.xz:p.xz);
       if(abs(origin.w)>.1){
@@ -2866,12 +2970,10 @@
       p.y*=p.y>0.?height:1.;
       place=p;sunlight=w;
       colorOut=mix(autumn,spring,w);
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-    }`,climateShader+`
-      varying vec3 colorOut,place;
-      varying float sunlight;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);`;
+  const gardenTone=`
       uniform float swimVeil;
-      void main(){
+      vec3 gardenTone(vec3 colorOut,vec3 place,float sunlight){
         vec2 uv=vec2(place.x+place.z*.76,place.y);
         float n=cloud(uv*vec2(.39,.15));
         float rough=cloud(uv*vec2(1.23,.39));
@@ -2886,12 +2988,39 @@
         col*=1.-daylight.z*vec3(.39,.24,.09)*(.44+.85*cloudShade);
         col=mix(col,col*vec3(1.15,.86,.66)+vec3(.147,.047,.008)*crown,daylight.w);
         glow=mix(glow,vec3(.99,.69,.4),daylight.w*.68);
-        gl_FragColor=vec4(mix(col,glow,mist*.93)*(1.-insight*.42)*(1.-.39*swimVeil),1.);
-      }`,{side:T.DoubleSide,forceSinglePass:true}));
+        return mix(col,glow,mist*.93)*(1.-insight*.42)*(1.-.39*swimVeil);
+      }`;
+  const garden=mesh(landscapeGeo,painted({scaleHeight:grassHeight,passage,swimVeil},
+    mixShader+`
+    uniform float t,gust;`+gardenInput+`
+    varying vec3 colorOut,place;
+    varying float sunlight;
+    void main(){`+gardenMotion+`
+    }`,climateShader+`
+      varying vec3 colorOut,place;
+      varying float sunlight;`+gardenTone+`
+      void main(){gl_FragColor=vec4(gardenTone(colorOut,place,sunlight),1.);}`));
+  const richGarden=garden.material;
+  let lightGarden=null;
+  function shadeGarden(light){
+    if(light&&!lightGarden){
+      // Keep the live uniforms. Cloning would freeze the wind and seasons.
+      lightGarden=richGarden.clone();lightGarden.uniforms=richGarden.uniforms;
+      lightGarden.vertexShader=climateShader+gardenInput+gardenTone+`
+    vec3 colorOut,place;float sunlight;
+    varying vec3 tint;
+    void main(){`+gardenMotion+`
+      tint=gardenTone(colorOut,place,sunlight);
+    }`;
+      lightGarden.fragmentShader="varying vec3 tint;void main(){gl_FragColor=vec4(tint,1.);}";
+    }
+    garden.material=light?lightGarden:richGarden;
+    flight?.shadeGarden(garden.material);
+  }
   function createGardenView(){
     const geometry=sharedGeometry(landscapeGeo),{position,movement}=geometry.attributes;
-    geometry.setIndex(new T.BufferAttribute(new Uint32Array(position.count),1).setUsage(T.DynamicDrawUsage));
-    const select=Rendering.gardenFaces(T,position.array,movement.array,groves);
+    geometry.setIndex(new T.BufferAttribute(new Uint32Array(gardenSides.index.length),1).setUsage(T.DynamicDrawUsage));
+    const select=Rendering.gardenFaces(T,position.array,movement.array,groves,gardenSides);
     const frustum=new T.Frustum(),matrix=new T.Matrix4(),previous=new T.Matrix4();
     let last=-1,clipped=false,blending=false;
     return ()=>{
@@ -2923,7 +3052,7 @@
     const geometry=sharedGeometry(landscapeGeo);
     geometry.setDrawRange(0,ridgeVertices);
     const material=new T.ShaderMaterial({
-      uniforms:garden.material.uniforms,vertexShader:garden.material.vertexShader,
+      uniforms:richGarden.uniforms,vertexShader:richGarden.vertexShader,
       fragmentShader:"void main(){gl_FragColor=vec4(0.);}",
       colorWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetUnits:8
     });
@@ -3147,7 +3276,7 @@
   if(gl){
     ground.renderOrder=-30;
     garden.renderOrder=-20;
-    const solid=[garden.material,...Object.values(normalStones),...Object.values(litStones)];
+    const solid=[richGarden,...Object.values(normalStones),...Object.values(litStones)];
     for(const material of solid){
       Object.assign(material,{stencilWrite:true,stencilFunc:T.AlwaysStencilFunc,
         stencilRef:1,stencilWriteMask:255,stencilFail:T.KeepStencilOp,stencilZFail:T.KeepStencilOp,stencilZPass:T.ReplaceStencilOp});
@@ -3184,7 +3313,7 @@
     if(sustained)scale=1;
     const shown=breathing&&(sustained||!manual||manual.landed);
     streams.update(shown?selectedGroup:null,selectedPoint,t,insight.value*scale,relief,.398*profileHeight.value);
-    libertyGarden.update(air,white,alive,t,scale,dry,rush,allowMotion,bloomAt);
+    libertyGarden.update(air,white,alive,t,scale,dry,rush,allowMotion,bloomAt,yielding);
     const tint=weak?0xd8b975:rush>.18?0x78ffbd:white?0x85fff6:0xffbb4c;
     for(const m of Object.values(litStones)){
       m.uniforms.heat.value=(.56+.14*Math.sin(2.43*t))*scale;
@@ -3808,17 +3937,30 @@
         c.globalAlpha=.21+.18*f.charge;
         haze(c,p.x,p.z,sz*.865,sz*.85,color+"c7");
       }
-      const along=(u,s,j)=>{
+      const flank=(u,j)=>{
         const d=f.distance-2.05*sz*u,p=f.water.at(d,a),q=f.water.at(d+.065,b);
         const angle=Math.atan2(q.z-p.z,q.x-p.x);
         const sway=(.018+.14*curves(.12,.91,u)+.115*curves(.94,1.7,u))*Math.sin(t-5.2*u);
-        const shift=sz*(sway+s*(.26+.134*Math.sin(pi*u*.76+j*.242)+.042*j+.079*Math.sin(5.41*u+j*.76+t*.437)));
-        return [p.x-Math.sin(angle)*shift,p.z+Math.cos(angle)*shift];
+        const spread=.26+.134*Math.sin(pi*u*.76+j*.242)+.042*j+.079*Math.sin(5.41*u+j*.76+t*.437);
+        return [p.x,p.z,Math.sin(angle),Math.cos(angle),sway,spread];
       };
-      for(const s of [-1,1])for(let j=0;j<8;j++){
+      const along=(u,s,j)=>{
+        const [x,z,si,co,sway,spread]=flank(u,j),shift=sz*(sway+s*spread);
+        return [x-si*shift,z+co*shift];
+      };
+      // Both sides of a wake follow the same path. Work it out once per pair.
+      const wakes=Array.from({length:8},(_,j)=>{
         const front=.017+.059*j+.043*Math.sin(t*.86+j*9.);
         const rear=1.61+.426*Math.cos(j*3.21+t*.27)+.085*j;
-        const start=along(front,s,j),end=along(rear,s,j);
+        const sides=[[],[]];
+        for(let i=0;i<=53;i++){
+          const [x,z,si,co,sway,spread]=flank(i>52?rear:mix(front,rear,i/52),j);
+          for(let k=0;k<2;k++){const shift=sz*(sway+(2*k-1)*spread);sides[k].push([x-si*shift,z+co*shift]);}
+        }
+        return sides;
+      });
+      for(const s of [-1,1])for(let j=0;j<8;j++){
+        const path=wakes[j][s<0?0:1],start=path[0],end=path[53];
         const g=c.createLinearGradient(...start,...end);
         g.addColorStop(0,color+"00");g.addColorStop(.33,j%2?glint:color);
         g.addColorStop(.61,color+"c2");g.addColorStop(1,color+"00");
@@ -3826,8 +3968,7 @@
         c.strokeStyle=g;c.lineWidth=j===3?.037:.013;
         c.beginPath();
         for(let i=0;i<=52;i++){
-          const p=along(mix(front,rear,i/52),s,j);
-          if(i)c.lineTo(...p);else c.moveTo(...p);
+          if(i)c.lineTo(...path[i]);else c.moveTo(...path[i]);
         }
         c.stroke();
       }
@@ -4193,6 +4334,18 @@
   }
   const backing=bitmap(1,1);
   const openPixels=bitmap(1,1),waterLayer=bitmap(1,1);
+  // Screen bounds of the 10 x 10 table. Its water, fish and lines stay inside.
+  function tableBounds(w,h,pad){
+    let l=w,t=h,r=0,b=0;
+    for(const x of [-5,5])for(const z of [-5,5]){
+      const p=v3(x,0,z).project(cam);
+      if(!(Math.abs(p.z)<=1))return [0,0,w,h];
+      const sx=(1+p.x)*w/2,sy=(1-p.y)*h/2;
+      l=Math.min(l,sx);r=Math.max(r,sx);t=Math.min(t,sy);b=Math.max(b,sy);
+    }
+    l=Math.max(0,Math.floor(l-pad));t=Math.max(0,Math.floor(t-pad));
+    return [l,t,Math.max(l,Math.min(w,Math.ceil(r+pad))),Math.max(t,Math.min(h,Math.ceil(b+pad)))];
+  }
   // While moving, paint the fine lines and coordinate labels at display
   // resolution, using the same projection and plant mask as the stones.
   function drawMovingGrid(c){
@@ -4235,10 +4388,16 @@
   function flowBehindFoliage(c,moving){
     const w=drawing.canvas.width,h=drawing.canvas.height;
     if(waterLayer.width!==w || waterLayer.height!==h){waterLayer.width=w;waterLayer.height=h;}
-    const ink=waterLayer.getContext("2d");
+    const ink=runtime.pen(waterLayer);
+    // The mask below erases everything off the table, so never fill it.
+    const [left,top,right,bottom]=tableBounds(w,h,2+1.5*w/openPixels.width);
+    const across=right-left,down=bottom-top;
+    if(!across||!down)return;
+    ink.save();
     ink.setTransform(1,0,0,1,0,0);
     ink.globalCompositeOperation="source-over";
-    ink.clearRect(0,0,w,h);
+    ink.beginPath();ink.rect(left,top,across,down);ink.clip();
+    ink.clearRect(left,top,across,down);
     ink.save();
     ink.scale(w/boardWidth,h/boardHeight);
     if(moving)drawMovingGrid(ink);
@@ -4266,19 +4425,26 @@
     ink.restore();
     ink.globalCompositeOperation="destination-in";
     ink.drawImage(openPixels,0,0,w,h);
-    c.drawImage(waterLayer,0,0,boardWidth,boardHeight);
+    ink.restore();
+    const sx=boardWidth/w,sy=boardHeight/h;
+    c.drawImage(waterLayer,left,top,across,down,left*sx,top*sy,across*sx,down*sy);
   }
-  let oldAngle="",terrainData=null,refinement=null,previewTerrain=false;
+  let oldAngle="",terrainData=null,refinement=null,previewTerrain=false,settledAt=0;
   // Camera motion changes the projection, not the garden in world space.
   // Only rebuild the vertices and triangle colours when the season changes.
   let cpuGarden=null;
   function gardenModel(){
     const attr=landscapeGeo.attributes;
     const geo=attr.position.array,ss=attr.spring.array,aa=attr.autumn.array,move=attr.movement.array;
-    const key=[revision,changeRate.value,grassHeight.value].join("|");
+    // Without a GPU, let the plants grow in twelve steps per move.
+    const growth=canvasRate===30&&changeRate.value<1?Math.floor(changeRate.value*12)/12:changeRate.value;
+    const key=[revision,growth,grassHeight.value].join("|");
     if(cpuGarden?.key===key)return cpuGarden;
-    cpuGarden??={world:new Float32Array(geo.length),xy:new Float32Array(geo.length),
-      colors:new Uint8ClampedArray(geo.length/3)};
+    if(!cpuGarden){
+      const colors=new Uint8ClampedArray(geo.length/9*4).fill(255);
+      cpuGarden={world:new Float32Array(geo.length),xy:new Float32Array(geo.length),
+        colors,tints:new Uint32Array(colors.buffer)};
+    }
     const {world,colors}=cpuGarden;
     cpuGarden.key=key;
     for(let i=0;i<geo.length;i+=3){
@@ -4295,23 +4461,26 @@
     for(let n=0;n<geo.length;n+=9){
       const haze=clamp((-(geo[n+1]+geo[n+4]+geo[n+7])/3-.64)*.48);
       const ratio=squash(clamp((sample(geo[n],geo[n+2])-.32)/.36));
-      colors[n/3]=255*mix(mix(aa[n],ss[n],ratio),mix(.12,.89,ratio),haze);
-      colors[n/3+1]=255*mix(mix(aa[n+1],ss[n+1],ratio),mix(.275,.92,ratio),haze);
-      colors[n/3+2]=255*mix(mix(aa[n+2],ss[n+2],ratio),mix(.35,.81,ratio),haze);
+      const at=n/9*4;
+      colors[at]=255*mix(mix(aa[n],ss[n],ratio),mix(.12,.89,ratio),haze);
+      colors[at+1]=255*mix(mix(aa[n+1],ss[n+1],ratio),mix(.275,.92,ratio),haze);
+      colors[at+2]=255*mix(mix(aa[n+2],ss[n+2],ratio),mix(.35,.81,ratio),haze);
     }
     return cpuGarden;
   }
   // At most one moving and one settled set, also across viewport changes.
   const terrainBuffers=[null,null];
   function* cpuIsland(w,h,greenness,frost,moving,incremental=false){
-    const ctx=backing.getContext("2d");
+    const ctx=runtime.pen(backing);
     const dry=1-greenness-frost;
     const slot=+moving;
     const prior=terrainBuffers[slot]?.output;
     if(prior?.width!==w||prior.height!==h){
-      terrainBuffers[slot]={output:ctx.createImageData(w,h),matte:ctx.createImageData(w,h),depths:new Float32Array(w*h)};
+      const output=ctx.createImageData(w,h),matte=ctx.createImageData(w,h);
+      terrainBuffers[slot]={output,matte,depths:new Float32Array(w*h),
+        shade:new Uint32Array(output.data.buffer),open:new Uint32Array(matte.data.buffer)};
     }
-    const {output,matte,depths}=terrainBuffers[slot],pixels=output.data;
+    const {output,matte,depths,shade,open}=terrainBuffers[slot],pixels=output.data;
     pixels.fill(0);matte.data.fill(0);depths.fill(100);
     const blend=(g,a,b)=>g*greenness+a*dry+b*frost;
     const matrix=new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
@@ -4322,14 +4491,16 @@
     const eye=cam.position;
     const elev=eye.y;
     const bright=blend(1.04,1.02,.87);
-    let deadline=performance.now()+11;
-    for(let j=0;j<h;j++){
+    const slice=canvasRate===30?6:11;
+    let deadline=performance.now()+slice;
+    const [left,top,right,bottom]=tableBounds(w,h,1);
+    for(let j=top;j<bottom;j++){
       if(incremental&&j%16===0&&performance.now()>=deadline){
         yield;
-        deadline=performance.now()+11;
+        deadline=performance.now()+slice;
       }
       const sy=1-2*(j+.5)/h;
-      for(let i=0;i<w;i++){
+      for(let i=left;i<right;i++){
         const sx=2*(i+.5)/w-1;
         const iw=inv[3]*sx+inv[7]*sy+inv[11]+inv[15];
         const U=inv[0]*sx+inv[4]*sy+inv[8]+inv[12]-eye.x*iw;
@@ -4379,13 +4550,13 @@
     }
     if(incremental&&performance.now()+6>=deadline){
       yield;
-      deadline=performance.now()+11;
+      deadline=performance.now()+slice;
     }
-    const {world,xy,colors}=gardenModel();
+    const {world,xy,tints}=gardenModel();
     for(let i=0;i<world.length;i+=3){
       if(incremental&&i%49152===0&&performance.now()>=deadline){
         yield;
-        deadline=performance.now()+11;
+        deadline=performance.now()+slice;
       }
       const x=world[i],y=world[i+1],z=world[i+2];
       const depth=m[3]*x+m[7]*y+m[11]*z+m[15];
@@ -4396,25 +4567,29 @@
     for(let n=0;n<world.length;n+=9){
       if(incremental&&n%18432===0&&performance.now()>=deadline){
         yield;
-        deadline=performance.now()+11;
+        deadline=performance.now()+slice;
       }
       const x0=xy[n],y0=xy[n+1],x1=xy[n+3],y1=xy[n+4],x2=xy[n+6],y2=xy[n+7];
       const l=Math.max(0,Math.floor(Math.min(x0,x1,x2))),r=Math.min(w-1,Math.ceil(Math.max(x0,x1,x2)));
       const t=Math.max(0,Math.floor(Math.min(y0,y1,y2))),b=Math.min(h-1,Math.ceil(Math.max(y0,y1,y2)));
       const u=x1-x0,v=y1-y0,e=x2-x0,f=y2-y0,den=u*f-v*e;
       if(Math.abs(den)<.18||l>r||t>b)continue;
-      const R=colors[n/3],G=colors[n/3+1],B=colors[n/3+2];
-      for(let j=t;j<=b;j++)for(let i=l;i<=r;i++){
-        const X=i-x0+.5,Y=j-y0+.5;
-        const a=(X*f-e*Y)/den,c=(u*Y-X*v)/den;
-        if(a<0||c<0||a+c>1)continue;
-        const k=i+j*w;
-        const depth=xy[n+2]+a*(xy[n+5]-xy[n+2])+c*(xy[n+8]-xy[n+2]);
-        if(depth>depths[k])continue;
-        depths[k]=depth;
-        matte.data[k*4+3]=0;
-        const p=k*4;
-        pixels[p]=R;pixels[p+1]=G;pixels[p+2]=B;pixels[p+3]=255;
+      // Step the barycentric weights and depth along each row. A triangle is
+      // convex, so the first pixel past its far edge ends the row.
+      const tint=tints[n/9],near=xy[n+2],toB=xy[n+5]-near,toC=xy[n+8]-near;
+      const da=f/den,dc=-v/den,dz=toB*da+toC*dc,X=l-x0+.5;
+      for(let j=t;j<=b;j++){
+        const Y=j-y0+.5;
+        let a=(X*f-e*Y)/den,c=(u*Y-X*v)/den,depth=near+a*toB+c*toC,inside=false;
+        for(let k=l+j*w,last=r+j*w;k<=last;k++,a+=da,c+=dc,depth+=dz){
+          if(a<0||c<0||a+c>1){
+            if(inside)break;
+            continue;
+          }
+          inside=true;
+          if(depth>depths[k])continue;
+          depths[k]=depth;shade[k]=tint;open[k]=0;
+        }
       }
     }
     // Commit colour and occlusion together, only after all rows are ready.
@@ -4422,7 +4597,7 @@
       backing.width=openPixels.width=w;backing.height=openPixels.height=h;
     }
     ctx.putImageData(output,0,0);
-    openPixels.getContext("2d").putImageData(matte,0,0);
+    runtime.pen(openPixels).putImageData(matte,0,0);
   }
   function paintWithoutGL(c,t){
     const w=season.value.x,ice=season.value.y;
@@ -4437,14 +4612,15 @@
     };
     if(state!==oldAngle){
       // Never finish a high-resolution frame for an obsolete camera or move.
-      oldAngle=state;refinement=null;
+      oldAngle=state;refinement=null;settledAt=performance.now();
       previewTerrain=canPreview&&(moving||previewTerrain);
       terrain(previewTerrain).next();
       if(previewTerrain&&!moving)requestDraw();
     }else if(previewTerrain&&!moving){
       // Keep the aligned preview playable while refining the stationary view.
-      refinement??=terrain(false,true);
-      if(refinement.next().done){previewTerrain=false;refinement=null;}
+      // On a processor alone, wait until no further move is about to discard it.
+      if(!refinement&&(canvasRate>30||performance.now()-settledAt>=320))refinement=terrain(false,true);
+      if(refinement?.next().done){previewTerrain=false;refinement=null;}
       else requestDraw();
     }
     c.drawImage(backing,0,0,boardWidth,boardHeight);
@@ -4483,7 +4659,7 @@
       const [rx,ry]=project(x+.47,y,z),r=Math.hypot(rx-cx,ry-cy);
       const h=r*(.31+.69*Math.sin(pitch));
       c.save();haze(c,sx,sy,r*1.32,h*1.28,"#160d0799");
-      c.globalAlpha=.56;c.drawImage(stones(finish)[toPlay()].icon,cx-r,cy-h,2*r,2*h);c.restore();
+      c.globalAlpha=previewInk;c.drawImage(stones(finish)[toPlay()].icon,cx-r,cy-h,2*r,2*h);c.restore();
     }
     const ordered=Array.from(arenaPieces.entries()).filter(([,s])=>s.body.visible)
       .sort((a,b)=>project(xOf(a[0]),0,zOf(a[0]))[1]-project(xOf(b[0]),0,zOf(b[0]))[1]);
@@ -4510,22 +4686,25 @@
     paintWithoutGL(c,t);
   }
   const resignBtn=get(".resign");
+  // Clear enough to read over the board, still lighter than a placed stone.
+  const previewInk=.71;
   const ghostMat={};
   for(const color of ["B","W"]){
     const m=stoneMaterial(color==="W");
     m.transparent=true;m.depthWrite=false;
-    m.fragmentShader=m.fragmentShader.replace("vec4(paint,1.)","vec4(paint,.56)");
+    m.fragmentShader=m.fragmentShader.replace("vec4(paint,1.)","vec4(paint,"+previewInk+")");
     ghostMat[color]=m;
   }
   const preview=mesh(stoneGeo,ghostMat.B);
   const previewShadow=mesh(shadeGeo,shadeMat.clone());
   previewShadow.material.opacity=.72;
   previewShadow.rotation.x=-pi/2;previewShadow.renderOrder=1;
-  preview.renderOrder=1.5;preview.visible=previewShadow.visible=false;
+  // After the currents and their sparks. Plants in front still cover it.
+  preview.renderOrder=5.2;preview.visible=previewShadow.visible=false;
 
   // Project a single reusable patch onto the table. Depth and stencil protect
   // the stones and plants, even at a low viewing angle.
-  const imprintCanvas=bitmap(384,384),imprintPen=imprintCanvas.getContext("2d");
+  const imprintCanvas=bitmap(384,384),imprintPen=runtime.pen(imprintCanvas);
   const imprintTexture=texture(imprintCanvas);
   imprintTexture.generateMipmaps=false;imprintTexture.minFilter=T.LinearFilter;
   const imprintPlane=mesh(new T.PlaneGeometry(Landing.span,Landing.span),
@@ -4614,7 +4793,7 @@
   }
   const hasChanges=()=>dead.size!==recommendation.size||[...dead].some(p=>!recommendation.has(p));
   const levels={easy:"入門",normal:"標準",hard:"進階"};
-  const levelNotes={easy:"練習提子與救棋，落子變化較多",normal:"推演雙方各一手，兼顧攻守與圍地",hard:"推演三手，尋找反擊與連續攻勢"};
+  const levelNotes={easy:"練習提子與救棋，落子變化較多",normal:"推演雙方各一手，兼顧攻守與圍地",hard:"試下數千局，選出勝算最高的一手"};
   let difficulty=window.GoOpponent.defaultLevel,human="B",computer=null,thinking=null;
   const opponent=window.GoOpponent.createPlayer();
   let spread=0,spreadFrom=0,spreadAt=0,menuBlend=1,menuFrom=1;
@@ -4663,6 +4842,7 @@
     cancelComputer();
     if(mode==="setup"||next==="setup"){spreadFrom=spread;menuFrom=menuBlend;spreadAt=performance.now();}
     mode=next;root.dataset.mode=mode;
+    if(mode!=="play")guide?.hide();
     updatePrelude();
     syncTrack();
     if(allowMotion&&(mode==="play"||mode==="demo"||mode==="count"))prepareMusic("ending");
@@ -4863,6 +5043,17 @@
     shadows.instanceMatrix.needsUpdate=true;
     updateMap(last?.p||null,manual?manual.drop*1000:0);
     updateFishStats();updateInlayField();syncControls();requestDraw();
+    refreshGuide();
+  }
+  // Hints appear only while the player may act. One of them keeps the player's
+  // own string in view after the computer has replied.
+  function refreshGuide(){
+    if(!guide)return;
+    const before=guide.focus,ready=mode==="play"&&!manual&&!computerTurn();
+    guide.refresh(steps,ready?{human:computer?human:null,aware:attentive,
+      touch:matchMedia("(pointer:coarse)").matches,atari:analysis.atari}:null);
+    const focus=guide.focus;
+    if(focus&&focus!==before&&selected!==focus){selected=focus;updateSelection();}
   }
   function hint(message){
     clearTimeout(warningTimer);
@@ -5104,13 +5295,15 @@
       const tilt=Math.max(.54,Math.sin(pitch));
       const planted=beds.includes(p),blocked=forbidden.has(p);
       const wave=allowMotion?Math.sin(1.79*t+u*.73+v):0;
-      // Keep the stem within the hit area. A ko may share a leaf, a tree
-      // and a prohibition, which always gets the foreground.
-      const size=width*(planted ? (blocked ? .5 : .63) : .81);
+      // Keep the stem within the hit area. A prohibition owns the crossing,
+      // so in a ko the leaf waits beside it, parallel to the stroke.
+      const aside=yielding(u,v);
+      const size=width*(blocked ? .52 : planted ? .63 : .81)*(1-.4*aside);
       c.save();c.translate(x,y);c.scale(1,tilt);
-      if(planted)c.translate(width*(blocked ? .293 : .146),width*(blocked ? -.043 : .218));
-      else if(blocked)c.translate(0,-width*.098);
-      c.translate(0,width*.018*wave);c.rotate((blocked&&planted?-.65:.055)+wave*.068);
+      c.translate(width*(planted ? .18 : .33)*aside,width*(planted ? .13 : .35)*aside);
+      if(blocked)c.translate(-width*.21,-width*.29);
+      else if(planted)c.translate(width*.146,width*.218);
+      c.translate(0,width*.018*wave);c.rotate(.055+wave*.068);
       c.scale(1,1+.32*(1-tilt));
       c.drawImage(lastLeaf,-size*.5,-size*.5,size,size);
       c.restore();
@@ -5132,23 +5325,21 @@
   const dryBrush=window.QiArt.brush(),smallBrush=window.QiArt.brush(true);
   function markForbidden(c){
     if(!forbidden.size)return;
-    // Use the board basis. Leave the plant and the centre of an eye unobscured.
-    const beds=gardenAir();
+    // Use the board basis. Always centred on the crossing, at one size and
+    // angle, so a plant or leaf underneath never makes the point ambiguous.
     for(const p of forbidden.keys()){
       const u=xOf(p),v=zOf(p);
       const [x,y]=project(u,.032,v),[rx,ry]=project(u+.5,.032,v),[fx,fy]=project(u,.032,v+.5);
       const width=2*Math.max(Math.hypot(rx-x,ry-y),Math.hypot(fx-x,fy-y));
       const half=width*.5;
-      const tilt=Math.max(.56,Math.sin(pitch));
-      const under=beds.includes(p)||lastAir.has(p);
       const blocked=rejected?.p===p,active=blocked||p===hoverPlace;
       const t=blocked?clamp((performance.now()-rejected.start)/310):1;
-      const size=clamp(width*(under ? .52 : .69),under?16:19,64)*(active?1.15:1);
+      const size=clamp(width*.69,19,64)*(active?1.15:1);
       const brush=size<26?smallBrush:dryBrush;
       c.save();
-      c.translate(x,y+(under?width*.36*tilt:0));
+      c.translate(x,y);
       c.transform((rx-x)/half,(ry-y)/half,(fx-x)/half,(fy-y)/half,0,0);
-      c.rotate(under?-.21:-.57);
+      c.rotate(-.57);
       if(size<26)c.scale(1,1.24);
       if(blocked){
         const spread=size*(1+.69*ease(t));
@@ -5174,6 +5365,20 @@
     c.beginPath();c.arc(0,0,r,pi*1.04,pi*1.66);c.strokeStyle="#fff5c9";c.stroke();
     c.restore();
   }
+  // Two slow rings around the point suggested to a first-time player.
+  function markStart(c,unit){
+    const p=guide?.point;
+    if(!p||manual||hoverPlace===p||activeBoard[p])return;
+    const [x,y]=project(xOf(p),.03,zOf(p)),beat=allowMotion?fraction(time.value*.55):.34;
+    c.save();c.translate(x,y);c.scale(1,Math.sin(pitch));
+    haze(c,0,0,unit*.62,unit*.62,"#ffe7a88c");
+    for(const [r,a] of [[.3,1],[.3+.34*beat,1-beat]]){
+      c.globalAlpha=a;c.beginPath();c.arc(0,0,unit*r,0,tau);
+      c.lineWidth=Math.max(3.4,unit*.085);c.strokeStyle="#0b2028";c.stroke();
+      c.lineWidth=Math.max(1.7,unit*.042);c.strokeStyle="#ffe6a0";c.stroke();
+    }
+    c.restore();
+  }
   function drawMarks(){
     const c=pen,mid=project(0,0,0),right=project(1,0,0);
     const unit=Math.hypot(mid[0]-right[0],mid[1]-right[1]);
@@ -5182,7 +5387,7 @@
       markFlow(c,unit);
       if(!manual||manual.landed)markLiberties(c,unit);
     }
-    if(mode==="play")markForbidden(c);
+    if(mode==="play"){markStart(c,unit);markForbidden(c);}
     if(mode==="demo"&&Go.passed(steps))drawAreas(c,curves(0,.71,tour.clock.seconds-tour.countSince));
     if(counting()){
       drawAreas(c,shot?.settling?curves(0,.89,shot.progress):1);
@@ -6237,7 +6442,7 @@
     Object.assign(film,{at:5,done:true,running:false,ref:0,tick:-1,part:-1,staged:false});
     drawGrid.value=1;awakenField.value=0;
     cam.up.set(0,1,0);previousSwim=previousTick=-1;clearLayers();initialized=false;
-    setSight(attentive,true);
+    setSight(!demoGame&&sight,demoGame);
     if(demoGame)tour={clock:showcase.clock(),auto:true,seen:false,focus:0,chapter:-1,countSince:0};
     showMode(demoGame?"demo":"play");updateSelection();initialized=true;
     placeCamera();remember();requestDraw();
@@ -6309,12 +6514,13 @@
   }
   // Short, legal positions make the effects accessible without disturbing a match.
   function study(name,restored=false){
+    const shown=mode==="home"&&!restored?sight:attentive;
     stopMotion();releaseFish();clearLayers();noHover();
     studyName=name;computer=null;demoGame=false;if(!restored)dead.clear();selected=null;
     recommendation.clear();score=null;record=[];resigned=null;finale=null;
     Object.assign(film,{at:5,done:true,running:false,ref:0,tick:-1,part:-1,staged:false});
     drawGrid.value=1;awakenField.value=0;
-    cam.up.set(0,1,0);previousSwim=previousTick=-1;setSight(attentive,true);
+    cam.up.set(0,1,0);previousSwim=previousTick=-1;setSight(shown,true);
     view="custom";yaw=name==="count"?0:.071;pitch=name==="count"?1.53:1.009;
     magnify=name==="count"?1.26:name==="danger"?1.97:1.69;
     if(!restored){
@@ -6546,15 +6752,24 @@
   function startFrame(){
     // A buffer resize clears the canvas. Only apply changes immediately before
     // a real draw, never on a skipped frame, while paused or over a dialog.
-    if(tunedTier!==detail()){
+    if(tunedTier!==level()){
       tuneEffects();
       if(gl)programs.resize(boardWidth,boardHeight,sceneRatio());
+      else drawing=context(drawing.canvas,boardWidth,boardHeight,sceneRatio());
     }
     return performance.now();
   }
   function recordFrame(now,started,rate){
-    if(prefs.quality==="auto"&&allowMotion&&lastFrame>=0&&lastRate===rate)
+    if(prefs.quality==="auto"&&allowMotion&&lastFrame>=0&&lastRate===rate){
+      const tier=quality.tier;
       quality.sample(now-lastFrame,performance.now()-started,rate);
+      // Settle on an even pace before giving up any 2D resolution.
+      if(!gl&&canvasRate>30&&quality.tier<tier){canvasRate=30;quality.restart(1);}
+      const slow=gl;
+      if(gl&&quality.overwhelmed&&!runtime.force3D&&film.done&&mode!=="ending")setTimeout(()=>{
+        if(gl===slow&&!recovering&&quality.overwhelmed)switchToCanvas("slow");
+      },0);
+    }
     lastFrame=now;lastRate=rate;
   }
   function paintFrame(now){
@@ -6573,20 +6788,20 @@
     if(!programs.ready.menu&&mode!=="result")return;
     if(!film.done){
       if(!film.running||!openingReady())showFilm(now);
-      else if(!waitForFrame(now,60)){
+      else if(!waitForFrame(now,actionRate())){
         const start=startFrame();
         showFilm(now);
-        if(film.running)recordFrame(now,start,60);
+        if(film.running)recordFrame(now,start,actionRate());
       }
       return;
     }
     if(!programs.ready.board&&!["ending","result"].includes(mode))return;
     if(mode==="ending"){
       if(finale.paused||finale.waiting)showEnding(now);
-      else if(!waitForFrame(now,60)){
+      else if(!waitForFrame(now,actionRate())){
         const start=startFrame();
         showEnding(now);
-        if(mode==="ending")recordFrame(now,start,60);
+        if(mode==="ending")recordFrame(now,start,actionRate());
       }
       return;
     }
@@ -6598,7 +6813,7 @@
     if(computerTurn())tickComputer(now);
     const animated=shot||manual||contact||focusTween||rejected||gestures.active||gestures.moving||
       (mode==="demo"&&!demoPaused);
-    const rate=animated?60:30;
+    const rate=animated?actionRate():30;
     if(waitForFrame(now,rate))return;
     const started=startFrame();
     gestures.glide(now);
@@ -6627,7 +6842,7 @@
     if(gl){
       renderBoard(changed,allowMotion&&!animated&&!changing&&!changed&&!attentive&&!computerTurn());
     }else renderFallback(clock,0);
-    const moving=!!animated||attentive||(mode!=="play"&&mode!=="review");
+    const moving=!!animated||attentive||!!guide?.point||(mode!=="play"&&mode!=="review");
     const blocked=forbidden.has(hoverPlace)?hoverPlace:null;
     if(boardCache.needsMarks(moving,blocked,profileHeight.value)){
       paintedSpray(meal);drawMarks();
@@ -6653,7 +6868,7 @@
     if(gl){
       try{programs.resize(boardWidth,boardHeight,sceneRatio());}
       catch{retryGraphics();return;}
-    }else drawing=context(drawing.canvas,boardWidth,boardHeight,dpr());
+    }else drawing=context(drawing.canvas,boardWidth,boardHeight,sceneRatio());
     if(programs.ready.board&&(last===0 || (last<=580)!==(boardWidth<=580)))paintLandscape();
     placeCamera();requestDraw();
   }
@@ -6773,7 +6988,7 @@
   });
   // Store coordinates, never meshes or derived scores. The record must replay legally when restored.
   function savePreferences(){
-    saves.preferences({skin:finishes[finish],sound:!SoundContext||interrupted?prefs.sound:sound,respond:!!byQi.value,track:song,human:browsing?.human??human});
+    saves.preferences({skin:finishes[finish],sound:!SoundContext||interrupted?prefs.sound:sound,respond:!!byQi.value,sight,track:song,human:browsing?.human??human});
   }
   let storageWarned=false;
   function remember(){
@@ -6842,9 +7057,9 @@
   });
   function tuneEffects(){
     const tier=detail(),pool=[512,768,1024][tier],size=[384,512,768][tier];
-    tunedTier=tier;
+    tunedTier=level();shadeGarden(tunedTier<0);
     if(gl)get(".webgl-note").textContent=prefs.quality==="auto"?
-      "3D · 自動（"+["流暢","均衡","精緻"][tier]+"）":lean3D?"目前使用 3D 畫面（降低特效負載）":"目前使用 3D 畫面";
+      "3D · 自動（"+["極輕量","輕量","流暢","均衡","精緻"][tunedTier+2]+"）":lean3D?"目前使用 3D 畫面（降低特效負載）":"目前使用 3D 畫面";
     schoolLayer?.setSize(pool,pool);
     flight?.setReflectionScale(.5+.25*tier);
     if(ripplePaper.width!==size){
@@ -6862,7 +7077,14 @@
     quality.restart();tuneEffects();
     resize();savePreferences();prepareEnding();
   }
-  get(".use-canvas").onclick=()=>switchToCanvas(true);
+  get(".use-canvas").onclick=()=>switchToCanvas("manual");
+  // A fresh page can create the 3D scene from the start. Keep the match first.
+  get(".use-webgl").onclick=()=>{
+    remember();
+    if(saves.game&&!saves.persisted){shell.notice("瀏覽器無法寫入存檔，為保留棋局先維持 2D");return;}
+    const url=new URL(location.href);
+    url.searchParams.set("render","3d");location.replace(url);
+  };
   const changeMotion=()=>{applyGraphics();shell.sync();};
   if(reduce.addEventListener)reduce.addEventListener("change",changeMotion);
   else reduce.addListener?.(changeMotion);
@@ -6902,6 +7124,20 @@
     }),
     hover:menuHover
   });
+  prefs.guide=window.QiGuide.clean(prefs.guide);
+  guide=window.QiGuide.mount(root,{
+    seen:()=>prefs.guide,
+    learn(list){prefs.guide=list;savePreferences();},
+    closed(focus){
+      if(focus&&selected===focus)selected=null;
+      updateSelection();
+    }
+  });
+  get(".guide-again").onclick=()=>{
+    guide.restart();shell.close();
+    if(mode==="play")updateSelection();
+    else shell.notice("下次對局會從頭引導");
+  };
   const archive=window.QiArchive.mount(root,{
     saves,levels,bindHover:shell.bindHover,exportRecord:resultView.exportRecord,
     openGame(item,film){
@@ -6924,7 +7160,7 @@
     else if(b.matches(".replay,.archive-film,.demo,.start,.ai-start"))effect("start");
     else if(b.matches(".archive-close,.archive-back,.archive-leave,.sheet-back,.close,.back,.again,.pause-open"))effect("close");
     else if(b.closest(".views"))effect("view");
-    else if(b.closest(".main-menu,.tools,.settings,.outro,.match-panel"))effect("tap");
+    else if(b.closest(".main-menu,.tools,.settings,.outro,.match-panel,.guide"))effect("tap");
   },true);
   function updatePrelude(){
     if(calibrating)return;
@@ -7030,18 +7266,30 @@
     if(!renderer||!width||!height||!valid()||!batch.ready.board)return;
     warming("調整畫質",.72);
     stageOpening();
-    const tier=await Rendering.calibrate(renderer.getContext(),now=>{
+    const draw=now=>{
       time.value=waterTime.value=now*.001;
       prepareSchool(now,null);placeCamera();
       flow(time.value,1);bendScales(null);
       return renderBoard(false,true,true);
-    },valid,part=>prelude.style.setProperty("--warm",.72+part*.28));
+    };
+    const context=renderer.getContext();
+    let tier=emulated?-1:
+      await Rendering.calibrate(context,draw,valid,part=>prelude.style.setProperty("--warm",.72+part*.2));
+    // Step through the lighter 3D levels. Startup never gives up on 3D.
+    while(valid()&&tier<=0&&tier>-2){
+      quality.restart(tier);tuneEffects();resize();
+      const step=await Rendering.recheck(context,draw,valid,part=>prelude.style.setProperty("--warm",.92+part*.08));
+      if(step<0){tier--;continue;}
+      if(step>0&&tier===0)tier=1;
+      break;
+    }
     previousTick=previousSwim=-1;waterLast=null;
     if(!valid())return;
-    quality.restart(tier);tuneEffects();resize();
+    // A real GPU that was only busy at startup may climb back to normal 3D.
+    quality.restart(tier,emulated?tier:Math.max(0,tier));tuneEffects();resize();
   }
   tuneEffects();prepareHud();graphicsReady=true;resize();
-  human=prefs.human==="W"?"W":"B";
+  human=prefs.human==="W"?"W":"B";sight=prefs.sight!==false;
   sound=prefs.sound!==false;chooseFinish(prefs.skin);
   byQi.value=prefs.respond===false?0:1;
   motifButton.setAttribute("aria-pressed",String(!!byQi.value));

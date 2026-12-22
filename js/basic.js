@@ -50,7 +50,7 @@
         const endedAt=Date.now();stamp={endedAt,id:endedAt+"-"+Math.random().toString(36).slice(2)};
       }
       saves?.keep({modelContent:{...stamp,qi:"qi-journey",rules:"tw-9-43",mode:phase,computer,difficulty:level,
-        resigned,turn:steps.length,winner:result?.winner||null},privateContent:{moves:steps.map(m=>m.p),
+        resigned,attentive:observe,turn:steps.length,winner:result?.winner||null},privateContent:{moves:steps.map(m=>m.p),
         restarts:Go.resumptions(steps),dead:[...dead],view:"above",human:computer?other(computer):"B"}});
     }
     function drawBoard(){
@@ -113,6 +113,7 @@
         for(const m of steps)captures[m.side]+=m.removed.length;
         info.textContent+="　·　第 "+(steps.length+1)+" 手　·　黑提 "+captures.B+"，白提 "+captures.W;
         if(Go.isPass(steps.at(-1)))hint.textContent="上一手虛手，再虛手即進入數子。";
+        else if(steps.length<2&&!thinking())hint.textContent="點交叉點落子。棋子上下左右的空點是它的氣，氣全部被堵住就會被提走。";
         button("虛手",()=>move(null),thinking());
         button(observe?"關閉觀氣":"觀氣",inspect);
         button("認輸",()=>ask("確定認輸？",[["確認認輸",()=>{resigned=turn();finish();}]]),thinking());
@@ -149,7 +150,7 @@
     function start(side){
       const begin=()=>{
         steps=[];computer=side;level="hard";stamp=resigned=result=job=selected=null;
-        phase="play";dead.clear();observe=false;save();draw();
+        phase="play";dead.clear();observe=true;save();draw();
       };
       if(saves?.game?.length&&!saves.game.result)ask("取代未完成的對局？",[["開始新局",begin]]);
       else begin();
@@ -161,7 +162,7 @@
       resigned=m.resigned||null;stamp=m.id?{id:m.id,endedAt:m.endedAt}:null;
       phase=saves.game.result?"result":Go.passed(steps)?"count":"play";
       recommend=advice();dead=new Set(Array.isArray(d.dead)?d.dead.filter(p=>Go.position(steps)[p]):recommend);
-      result=phase==="result"?evaluate():null;draw();
+      result=phase==="result"?evaluate():null;observe=phase==="play"&&m.attentive!==false;draw();
     }
     function move(p){
       const next=Go.move(steps,p);
@@ -188,7 +189,7 @@
         if(p===undefined)job=setTimeout(tick,8);
         else{job=null;move(p);}
       }
-      job=setTimeout(tick,280);
+      job=setTimeout(tick,150);
     }
     function resume(side){
       Go.resume(steps,side);phase="play";dead.clear();save();draw();

@@ -413,7 +413,7 @@
     const draw=webgl?batches(T,room,spray):null;
     const seeds=new Map(),list=[];
     let count=0,frame=0,white=false,mature=false;
-    function update(air,isWhite,alive,clock,scale,dry,rush,motion,bloomAt){
+    function update(air,isWhite,alive,clock,scale,dry,rush,motion,bloomAt,yielding){
       frame++;white=isWhite;mature=alive;count=0;
       const pulse=air.length===2&&!alive?3.65:1.67;
       for(let i=0;i<air.length;i++){
@@ -436,7 +436,7 @@
         p.angle=white?tau*p.seed:(alive?(i?Math.PI-.24:.14):(p.seed-.5)*1.58);
         p.dry=dry;
         const size=alive?1.04:(white?.85:.874)+p.seed*.087;
-        p.width=scale*size*ease(age/.39)*(1-.15*dry+.11*rush);
+        p.width=scale*size*ease(age/.39)*(1-.15*dry+.11*rush)*(1-(yielding?.(p.x,p.z)||0));
         p.height=p.width*(white?1:alive?1.31:1.04+p.seed*.19)*(1+.03*p.sway+.18*rush);
         list[count++]=p;
       }

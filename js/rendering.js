@@ -18,11 +18,22 @@
   }
   // Start at native resolution on a typical laptop, with a bounded pixel
   // budget on scaled displays and projectors. UI text stays at CSS resolution.
+  // Levels -1 and -2 keep the same 3D scene playable without a GPU.
   function sceneScale(width,height,density,tier){
     const pixels=Math.max(1,width*height);
+    if(tier<0)return Math.min(tier<-1?.5:.7,Math.sqrt((tier<-1?240000:430000)/pixels));
     const ratio=[.82,Math.max(1,Math.min(1.15,density)),Math.max(1.2,Math.min(1.6,density))][tier];
     return Math.min(ratio,Math.sqrt([980000,1550000,2800000][tier]/pixels));
   }
+  // The 2D board is filled by the processor when there is no GPU, so its budget
+  // is tighter. The interface, last move and forbidden marks stay sharp.
+  function canvasScale(width,height,density,tier){
+    const pixels=Math.max(1,width*height);
+    const crisp=Math.max(1,Math.min(1.35,density)),ratio=[.82,crisp,crisp][tier];
+    return Math.min(ratio,Math.sqrt([640000,1150000,2304000][tier]/pixels));
+  }
+  // 2D is the last resort: under five frames a second at the lightest 3D level.
+  const unplayable=200;
   function startingTier(samples){
     // Keep the starting resolution independent of optional depth trials.
     samples=samples.filter(s=>!s.alternate);
@@ -34,7 +45,7 @@
   }
   // Time the actual pond and board, including a GPU completion check when
   // supported. Never wait synchronously or enqueue many draws on a slow GPU.
-  function calibrate(context,draw,valid,progress){
+  function measure(context,draw,valid,progress,target,limit){
     return new Promise(resolve=>{
       const samples=[];
       let token=null,frame=0,issued=0,started=0,work=0,done=false,alternate=false;
@@ -44,14 +55,14 @@
         try{context.deleteSync(token);}catch{}
         token=null;
       };
-      function finish(tier){
+      function finish(interrupted=false){
         if(done)return;
         done=true;release();clearTimeout(timer);cancelAnimationFrame(frame);
         document.removeEventListener("visibilitychange",interrupt);
-        resolve(tier);
+        resolve({samples,issued,interrupted});
       }
-      const interrupt=()=>finish(1);
-      const timer=setTimeout(()=>finish(valid()&&issued>=3&&samples.length<4?0:startingTier(samples)),750);
+      const interrupt=()=>finish(true);
+      const timer=setTimeout(()=>finish(!valid()),limit);
       function tick(){
         if(done)return;
         if(!valid()||document.hidden){interrupt();return;}
@@ -66,10 +77,10 @@
         const now=performance.now();
         if(issued>2){
           samples.push({gap:now-started,work,alternate});
-          if(samples.length>=10){finish(startingTier(samples));return;}
+          if(samples.length>=target){finish();return;}
         }
         try{
-          progress(issued/12);
+          progress(issued/(target+2));
           started=performance.now();
           alternate=draw(started)===true;
           work=performance.now()-started;
@@ -87,19 +98,46 @@
       frame=requestAnimationFrame(tick);
     });
   }
+  async function calibrate(context,draw,valid,progress){
+    const {samples,issued,interrupted}=await measure(context,draw,valid,progress,10,750);
+    if(interrupted)return 1;
+    // Running out of time with a draw in flight is a result, not missing data.
+    return issued&&samples.length<4?0:startingTier(samples);
+  }
+  // Measure a light level on its own. The first run may only have met one-off
+  // uploads. Returns the direction to move: -1 lighter, 0 keep, 1 richer.
+  async function recheck(context,draw,valid,progress){
+    const {samples,issued,interrupted}=await measure(context,draw,valid,progress,4,1300);
+    if(interrupted||!issued)return 0;
+    if(samples.length<2)return -1;
+    const gaps=samples.map(s=>s.gap).sort((a,b)=>a-b);
+    if(gaps[Math.floor((gaps.length-1)/2)]>=42)return -1;
+    return startingTier(samples)===2?1:0;
+  }
   // Compare elapsed time to the sum of the requested frame intervals, not the
   // refresh rate. One expensive frame should not change the quality setting.
-  function adaptiveQuality(initial=2){
-    let tier=initial,elapsed=0,budget=0,work=0,stable=0,delayed=0;
-    function reset(){elapsed=budget=work=stable=delayed=0;}
+  function adaptiveQuality(initial=2,floor=0){
+    let tier=initial,elapsed=0,budget=0,work=0,stable=0,delayed=0,frames=0,stalls=0,heavy=0;
+    let patience=6400,climbed=false;
+    function reset(){elapsed=budget=work=stable=delayed=frames=stalls=heavy=0;}
     return {
       get tier(){return tier;},
+      // A long run at an unplayable pace with nothing left to lower.
+      get overwhelmed(){return heavy>=8000;},
+      limit(lowest){floor=lowest;initial=Math.max(initial,floor);tier=Math.max(tier,floor);reset();},
       reset,
-      restart(start=initial){initial=tier=start;reset();},
+      // A quiet board may climb as far as `idle` without any 60 fps action.
+      restart(start=initial,idle=start){initial=idle;tier=start;patience=6400;climbed=false;reset();},
       sample(gap,cost,fps){
-        if(gap<=0||gap>300){reset();return false;}
+        if(gap<=0||gap>2500){reset();return false;}
+        // One long gap is an upload or a nap. A run of them is the real pace.
+        if(gap>300&&stalls<2){
+          elapsed=budget=work=stable=delayed=frames=0;stalls++;
+          return false;
+        }
+        if(gap<=300)stalls=0;
         const target=1000/fps;
-        elapsed+=gap;budget+=target;work+=cost;
+        elapsed+=gap;budget+=target;work+=cost;frames++;
         if(gap>target*1.20)delayed+=target;
         if(elapsed<1600)return false;
         const slow=(elapsed>budget*1.27&&delayed>=budget*.25)||work>budget*.87;
@@ -108,9 +146,14 @@
         // action scene will fit. Only promote above the probe after real action.
         const ceiling=fps>=60?2:initial;
         stable=light&&tier<ceiling?stable+elapsed:0;
-        elapsed=budget=work=delayed=0;
-        if(slow&&tier>0)tier--;
-        else if(stable>=6400&&tier<ceiling)tier++;
+        heavy=tier===floor&&elapsed/frames>=unplayable?heavy+elapsed:0;
+        elapsed=budget=work=delayed=frames=0;
+        if(slow&&tier>floor){
+          tier--;
+          // A step up that did not hold must not flicker back every few seconds.
+          if(climbed)patience=Math.min(patience*2,102400);
+          climbed=false;
+        }else if(stable>=patience&&tier<ceiling){tier++;climbed=true;}
         else return false;
         stable=0;return true;
       }
@@ -304,7 +347,20 @@
   }
   // Chunks retain the original triangle order, including coplanar details.
   // Bounds cover both the rest pose and the fully contracted vegetation.
-  function gardenFaces(T,positions,motion,groves){
+  // Closed solids always hide their own back faces, so the GPU may skip them.
+  // facing: 1 keeps the vertex order, -1 turns it outward, 0 stays visible
+  // from both sides. Exactly one copy of a two-sided face is ever drawn.
+  function outwardFaces(facing){
+    const starts=new Uint32Array(facing.length+1);
+    for(let f=0;f<facing.length;f++)starts[f+1]=starts[f]+(facing[f]?3:6);
+    const index=new Uint32Array(starts[facing.length]);
+    for(let f=0,k=0,a=0;f<facing.length;f++,a+=3){
+      if(facing[f]>=0){index[k++]=a;index[k++]=a+1;index[k++]=a+2;}
+      if(facing[f]<=0){index[k++]=a;index[k++]=a+2;index[k++]=a+1;}
+    }
+    return {index,starts};
+  }
+  function gardenFaces(T,positions,motion,groves,faces=null){
     const groups=[];
     function span(first,last,grove){
       if(first===last)return;
@@ -324,7 +380,9 @@
         // Positive heights scale by at most 1.08 at normal terrain height.
         box.expandByScalar(.02+5*bend);
         lo.y=Math.min(lo.y,0);hi.y=Math.max(0,hi.y)*1.08;
-        chunks.push({start,end,box});
+        const list=faces?faces.index.subarray(faces.starts[start/3],faces.starts[end/3]):
+          Uint32Array.from({length:end-start},(_,i)=>start+i);
+        chunks.push({list,box});
       }
       groups.push({grove,chunks});
     }
@@ -339,9 +397,9 @@
       for(const {grove,chunks} of groups){
         if(grove&&hiddenGrove(field,size,grove[2],grove[4],grove[5])&&
             (!prior||hiddenGrove(prior,size,grove[2],grove[4],grove[5])))continue;
-        for(const {start,end,box} of chunks){
+        for(const {list,box} of chunks){
           if(frustum&&!frustum.intersectsBox(box))continue;
-          for(let i=start;i<end;i++)out[count++]=i;
+          out.set(list,count);count+=list.length;
         }
       }
       return count;
@@ -366,8 +424,8 @@
       normal[i]=x*scale;normal[i+1]=y*scale;normal[i+2]=z*scale;
     }
   }
-  const api={cadence,adaptiveQuality,sceneScale,startingTier,calibrate,terrainScale,boardCache,stoneDepthAllowed,depthProbe,
-    stoneDetail,stoneSegments,stoneFaces,gardenFaces,carpNormals};
+  const api={cadence,adaptiveQuality,sceneScale,canvasScale,startingTier,calibrate,recheck,terrainScale,boardCache,stoneDepthAllowed,depthProbe,
+    stoneDetail,stoneSegments,stoneFaces,outwardFaces,gardenFaces,carpNormals};
   if(typeof module==="object"&&module.exports)module.exports=api;
   else root.QiRendering=api;
 })(globalThis);

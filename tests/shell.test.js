@@ -94,6 +94,14 @@ test("a blocked storage API leaves the current page usable without claiming pers
   }
 });
 
+test("liberties are shown by default and a hidden view is remembered", () => {
+  const storage=slot();
+  const saves=library(go,storage);
+  assert.equal(saves.prefs.sight,true);
+  saves.preferences({sight:false});
+  assert.equal(library(go,storage).prefs.sight,false);
+});
+
 test("old preferences migrate and out-of-range saved volumes use safe defaults", () => {
   const storage = slot();
   const old = game(["C7"],"play",{skin:"cloud",sound:false});

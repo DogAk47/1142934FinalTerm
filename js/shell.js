@@ -49,7 +49,7 @@
       track:details?.trackVersion===2||details?.track==="original"?details.track:"rain",
       human:details?.human};
     const prefs={...defaults,...(initial&&typeof initial==="object"&&!Array.isArray(initial)?initial:{})};
-    for(const key of ["motion","sound","respond"])if(typeof prefs[key]!=="boolean")prefs[key]=true;
+    for(const key of ["motion","sound","respond","sight"])if(typeof prefs[key]!=="boolean")prefs[key]=true;
     for(const k of ["music","effects","ambient"])
       if(!Number.isFinite(prefs[k])||prefs[k]<0||prefs[k]>100)prefs[k]=defaults[k];
     if(!["low","medium","high","auto"].includes(prefs.quality))prefs.quality=defaults.quality;
@@ -301,7 +301,7 @@
       });
       b.addEventListener("focus",()=>{if(window.CSS?.supports?.("selector(:focus-visible)")&&b.matches(":focus-visible"))actions.hover(i);});
     }
-    all(".main-menu button,.match-panel button,.settings button,.archive button,.tools button,.export-row button,.outro button").forEach(bindHover);
+    all(".main-menu button,.match-panel button,.settings button,.archive button,.tools button,.export-row button,.outro button,.guide button").forEach(bindHover);
     sync();
     return {pause,close,ask,immerse,notice,sync,audio,fullButtons,bindHover,
       resume:game=>thumbnail(get(".continue-game"),game)};

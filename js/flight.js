@@ -218,7 +218,8 @@ window.createFlight=function createFlight(env){
   // Render the very same terrain, coordinate lettering and star points
   // as in the count. Every effect stays in the board's coordinate space.
   const shallows=new T.Scene();
-  shallows.add(ground.clone(),garden.clone());
+  const shore=garden.clone();
+  shallows.add(ground.clone(),shore);
   const seabed=gl?new T.WebGLRenderTarget(384,256,{depthBuffer:true}):null;
   const censusBytes=new Uint8Array(9*9*4);
   const census=new T.DataTexture(censusBytes,9,9,T.RGBAFormat);
@@ -1269,5 +1270,5 @@ window.createFlight=function createFlight(env){
   function useRenderer(renderer){
     gl=renderer;canvas=renderer.domElement;
   }
-  return {setPosition,mount,draw,passes,setReflectionScale,releaseTargets,useRenderer,useCanvas(){gl=null;},duration:launchDuration};
+  return {shadeGarden(material){shore.material=material;},setPosition,mount,draw,passes,setReflectionScale,releaseTargets,useRenderer,useCanvas(){gl=null;},duration:launchDuration};
 };
